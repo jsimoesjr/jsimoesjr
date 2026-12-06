@@ -1,0 +1,2020 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>65mm Micro Quadcopter & Controller — Interactive Workbench</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            canvas: '#0f1115',
+            panel: '#161920',
+            card: '#1c2029',
+            borderSubtle: '#2a303c',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0f1115;
+      color: #e2e8f0;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+    .grid-bg {
+      background-color: #0f1115;
+      background-image:
+        radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.065) 1px, transparent 0);
+      background-size: 24px 24px;
+    }
+    .wire-path {
+      fill: none;
+      stroke-linecap: round;
+      transition: stroke-width 0.18s ease, opacity 0.2s ease, filter 0.2s ease;
+      cursor: pointer;
+    }
+    .wire-path:hover {
+      stroke-width: 4.5px !important;
+      filter: drop-shadow(0 0 6px currentColor);
+    }
+    .wire-dimmed {
+      opacity: 0.14 !important;
+    }
+    .wire-active {
+      stroke-width: 4px !important;
+      opacity: 1 !important;
+      filter: drop-shadow(0 0 6px currentColor);
+    }
+    .comp-node {
+      cursor: pointer;
+      transition: transform 0.15s ease, filter 0.2s ease;
+    }
+    .comp-node:hover {
+      filter: drop-shadow(0 6px 18px rgba(56, 189, 248, 0.22));
+    }
+    .comp-selected {
+      filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.45));
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f1115;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2a303c;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3d4657;
+    }
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .prop-spin-cw {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: spinSlow 2.4s linear infinite;
+    }
+    .prop-spin-ccw {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: spinSlow 2.4s linear infinite reverse;
+    }
+    .prop-paused {
+      animation-play-state: paused;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-canvas text-slate-200 selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-40 bg-panel/95 backdrop-blur border-b border-borderSubtle px-3 sm:px-6 py-3">
+    <div class="max-w-[1600px] mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <!-- Brand & Status -->
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500/20 to-emerald-500/20 border border-sky-400/30 flex items-center justify-center shadow-inner">
+            <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="6" cy="6" r="3.5" />
+              <circle cx="18" cy="6" r="3.5" />
+              <circle cx="6" cy="18" r="3.5" />
+              <circle cx="18" cy="18" r="3.5" />
+              <path d="M8.5 8.5L15.5 15.5M15.5 8.5L8.5 15.5" stroke-width="2.2" />
+              <rect x="9.5" y="9.5" width="5" height="5" rx="1" fill="#0f1115" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">65mm Micro Quad & Controller Workbench</h1>
+              <span class="px-2 py-0.5 text-[11px] font-mono rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">XIAO ESP32-C6</span>
+            </div>
+            <p class="text-xs text-slate-400 hidden sm:block">Dropped-Spine 1S LiHV Architecture • Unsoldered DRV8833 • 100µF 10V Electrolytic Only</p>
+          </div>
+        </div>
+        <!-- Compact Progress Pill on Mobile -->
+        <div class="flex lg:hidden items-center gap-2 bg-card px-2.5 py-1.5 rounded-lg border border-borderSubtle">
+          <span class="text-[11px] text-slate-400">Build:</span>
+          <span id="mobileProgressText" class="text-xs font-mono font-semibold text-emerald-400">0%</span>
+        </div>
+      </div>
+
+      <!-- Main Navigation Tabs -->
+      <nav class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0" aria-label="Workbench Tabs">
+        <button onclick="switchMainTab('schematic')" id="tab-btn-schematic"
+          class="main-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition whitespace-nowrap bg-sky-500/15 text-sky-300 border border-sky-400/40">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/>
+            <path d="M9 6h3a3 3 0 0 1 3 3v6"/>
+          </svg>
+          1. Wiring Schematic
+        </button>
+
+        <button onclick="switchMainTab('bom')" id="tab-btn-bom"
+          class="main-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition whitespace-nowrap text-slate-400 hover:text-white hover:bg-card border border-transparent">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>
+            <rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/>
+          </svg>
+          2. Parts & CAD Latches
+        </button>
+
+        <button onclick="switchMainTab('firmware')" id="tab-btn-firmware"
+          class="main-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition whitespace-nowrap text-slate-400 hover:text-white hover:bg-card border border-transparent">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+          </svg>
+          3. Arduino Sketches
+        </button>
+
+        <button onclick="switchMainTab('milestones')" id="tab-btn-milestones"
+          class="main-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition whitespace-nowrap text-slate-400 hover:text-white hover:bg-card border border-transparent">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+          4. Milestones & Tests
+          <span id="navMilestoneBadge" class="px-1.5 py-0.2 text-[10px] font-mono rounded-full bg-emerald-500/20 text-emerald-300">0/20</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Toast Notification Banner -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 px-4 py-2.5 rounded-xl bg-emerald-950/95 border border-emerald-500/50 text-emerald-200 text-xs font-medium shadow-2xl backdrop-blur">
+    <svg class="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+      <polyline points="20 6 9 17 4 12"/>
+    </svg>
+    <span id="toastMessage">Copied to clipboard!</span>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 1: INTERACTIVE SCHEMATIK-STYLE WIRING CANVAS                      -->
+  <!-- ===================================================================== -->
+  <main id="view-schematic" class="flex-1 flex flex-col">
+    <!-- Canvas Sub-Toolbar -->
+    <div class="bg-panel/80 border-b border-borderSubtle px-3 sm:px-6 py-2.5">
+      <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+        <!-- Circuit Switcher & Diagram/Realistic Toggle -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div class="inline-flex rounded-xl bg-canvas p-1 border border-borderSubtle">
+            <button onclick="setCircuit('drone')" id="btn-circuit-drone"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-500 text-slate-950 shadow">
+              65mm Drone Circuit
+            </button>
+            <button onclick="setCircuit('controller')" id="btn-circuit-controller"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white">
+              Controller & TP4056 Charger
+            </button>
+          </div>
+
+          <div class="inline-flex rounded-xl bg-canvas p-1 border border-borderSubtle">
+            <button onclick="setRenderMode('realistic')" id="btn-mode-realistic"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-card text-white border border-borderSubtle">
+              Realistic Hardware View
+            </button>
+            <button onclick="setRenderMode('diagram')" id="btn-mode-diagram"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium transition text-slate-400 hover:text-white">
+              Pinout Block Diagram
+            </button>
+          </div>
+
+          <!-- 3-Blade / 4-Blade & Spin Controls -->
+          <div id="propControlsGroup" class="inline-flex items-center rounded-xl bg-canvas p-1 border border-borderSubtle gap-1">
+            <button onclick="setPropBlades(3)" id="btn-blades-3"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-mono font-medium transition bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+              3-Blade
+            </button>
+            <button onclick="setPropBlades(4)" id="btn-blades-4"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-mono font-medium transition text-slate-400 hover:text-white">
+              4-Blade
+            </button>
+            <button onclick="togglePropSpin()" id="btn-prop-spin"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-mono font-medium transition text-sky-300 hover:bg-card border-l border-borderSubtle ml-0.5">
+              Spin: ON
+            </button>
+          </div>
+        </div>
+
+        <!-- Net Legend & Zoom Controls -->
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="hidden xl:flex items-center gap-3 text-[11px] font-mono bg-canvas px-3 py-1.5 rounded-xl border border-borderSubtle">
+            <button onclick="filterNet('VBAT')" class="flex items-center gap-1.5 hover:opacity-80"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>VBAT 3.8V</button>
+            <button onclick="filterNet('3V3')" class="flex items-center gap-1.5 hover:opacity-80"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>3V3 Logic</button>
+            <button onclick="filterNet('GND')" class="flex items-center gap-1.5 hover:opacity-80"><span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>GND</button>
+            <button onclick="filterNet('I2C')" class="flex items-center gap-1.5 hover:opacity-80"><span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>I2C D4/D5</button>
+            <button onclick="filterNet('PWM')" class="flex items-center gap-1.5 hover:opacity-80"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>PWM/Signals</button>
+            <button onclick="clearNetFilter()" class="text-slate-400 hover:text-white underline ml-1">All</button>
+          </div>
+
+          <!-- Zoom Controls -->
+          <div class="inline-flex items-center rounded-xl bg-canvas border border-borderSubtle overflow-hidden">
+            <button onclick="adjustZoom(-0.12)" title="Zoom Out" class="px-2.5 py-1.5 text-slate-300 hover:bg-card hover:text-white text-xs font-mono">−</button>
+            <span id="zoomLevelLabel" class="px-2.5 py-1.5 text-xs font-mono text-slate-400 border-x border-borderSubtle min-w-[54px] text-center">100%</span>
+            <button onclick="adjustZoom(0.12)" title="Zoom In" class="px-2.5 py-1.5 text-slate-300 hover:bg-card hover:text-white text-xs font-mono">+</button>
+            <button onclick="resetCanvasView()" title="Reset Pan & Zoom" class="px-2.5 py-1.5 text-xs text-sky-400 hover:bg-card border-l border-borderSubtle">Reset</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Canvas + Side Inspector Split -->
+    <div class="flex-1 flex flex-col lg:flex-row relative overflow-hidden">
+      <!-- Interactive Pan/Zoom SVG Stage -->
+      <div id="canvasViewport" class="relative flex-1 min-h-[540px] lg:min-h-[680px] grid-bg overflow-hidden select-none cursor-grab active:cursor-grabbing">
+        <!-- Floating Helper Badge -->
+        <div class="absolute top-3 left-3 z-20 pointer-events-none flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-1 rounded-lg bg-panel/90 backdrop-blur border border-borderSubtle text-[11px] text-slate-300">
+            Click any <strong class="text-sky-400">component</strong> or <strong class="text-amber-300">wire trace</strong> to inspect pin connections • Drag canvas to pan
+          </span>
+        </div>
+
+        <!-- SVG Schematic Canvas -->
+        <svg id="schematicSvg" class="w-full h-full" viewBox="0 0 1280 780" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <filter id="glowSoft" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="3" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+            <linearGradient id="metalShield" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#e2e8f0" />
+              <stop offset="50%" stop-color="#94a3b8" />
+              <stop offset="100%" stop-color="#cbd5e1" />
+            </linearGradient>
+            <linearGradient id="capBody" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#18181b" />
+              <stop offset="72%" stop-color="#27272a" />
+              <stop offset="76%" stop-color="#e4e4e7" />
+              <stop offset="92%" stop-color="#d4d4d8" />
+              <stop offset="100%" stop-color="#18181b" />
+            </linearGradient>
+            <linearGradient id="motorCan" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#64748b" />
+              <stop offset="35%" stop-color="#cbd5e1" />
+              <stop offset="70%" stop-color="#94a3b8" />
+              <stop offset="100%" stop-color="#475569" />
+            </linearGradient>
+          </defs>
+          <g id="panZoomGroup" transform="translate(0,0) scale(1)">
+            <g id="wiresLayer"></g>
+            <g id="componentsLayer"></g>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Right Side Pin & Assembly Inspector Drawer -->
+      <aside class="w-full lg:w-[390px] xl:w-[420px] bg-panel border-t lg:border-t-0 lg:border-l border-borderSubtle p-4 sm:p-5 overflow-y-auto max-h-[680px]">
+        <div id="inspectorContent">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 2: CONFIRMED PARTS & CAD LATCH REFERENCE (BOM)                    -->
+  <!-- ===================================================================== -->
+  <main id="view-bom" class="hidden flex-1 px-4 sm:px-6 py-6">
+    <div class="max-w-7xl mx-auto space-y-6">
+      <!-- Top Summary Banner -->
+      <div class="bg-panel border border-borderSubtle rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <span class="text-xs font-mono uppercase tracking-wider text-emerald-400">Verified Hardware Inventory</span>
+          <h2 class="text-lg sm:text-xl font-bold text-white mt-0.5">Confirmed Components & Snap-Latch CAD Tolerances</h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1">
+            Updated to reflect <strong class="text-slate-200">unsoldered DRV8833 breakouts</strong>, <strong class="text-slate-200">2× Seeed Studio XIAO ESP32-C6</strong> (built-in ceramic antenna), <strong class="text-slate-200">single-sided foam tape / Blu-Tack</strong> IMU isolation, and <strong class="text-amber-300">1× 100µF 10V electrolytic capacitor only</strong>.
+          </p>
+        </div>
+        <div class="flex items-center gap-3 shrink-0">
+          <div class="bg-card border border-borderSubtle rounded-xl px-4 py-2.5 text-center">
+            <div class="text-lg font-bold font-mono text-white">32–36g</div>
+            <div class="text-[11px] text-slate-400">Target AUW (w/ LiHV)</div>
+          </div>
+          <div class="bg-card border border-borderSubtle rounded-xl px-4 py-2.5 text-center">
+            <div class="text-lg font-bold font-mono text-sky-400">1.2 mm</div>
+            <div class="text-[11px] text-slate-400">DRV8833 Ledge</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Snap-Latch & Ledge Dimensions Table -->
+      <div class="bg-panel border border-borderSubtle rounded-2xl overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-borderSubtle flex items-center justify-between">
+          <h3 class="text-sm font-semibold text-white">3D-Printed Cantilever Snap-Latch & Bottom Standoff Dimensions</h3>
+          <span class="text-xs font-mono text-slate-400">0.4 mm Nozzle • 0.2 mm Layer</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-card/80 text-slate-300 border-b border-borderSubtle font-mono text-xs">
+                <th class="py-3 px-4">Board / Module</th>
+                <th class="py-3 px-4">Footprint & PCB Thickness</th>
+                <th class="py-3 px-4">Bottom Standoff Ledge</th>
+                <th class="py-3 px-4">Latch Slot Height</th>
+                <th class="py-3 px-4">Latch Placement & Pin Clearance</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-borderSubtle text-slate-300">
+              <tr class="hover:bg-card/40">
+                <td class="py-3.5 px-4 font-semibold text-white">Seeed Studio XIAO ESP32-C6 (Drone)</td>
+                <td class="py-3.5 px-4 font-mono text-xs">21.0 × 17.8 mm<br><span class="text-sky-400">1.2 mm PCB</span></td>
+                <td class="py-3.5 px-4 font-mono text-emerald-300 font-semibold">1.50 mm</td>
+                <td class="py-3.5 px-4 font-mono text-amber-300 font-semibold">1.45 mm</td>
+                <td class="py-3.5 px-4 text-xs text-slate-300">3.0 mm corner clips behind D6/D7 + front stop lip under USB-C collar; leaves side castellated pads & bottom-right ceramic antenna open.</td>
+              </tr>
+              <tr class="hover:bg-card/40">
+                <td class="py-3.5 px-4 font-semibold text-white">GY-521 MPU6050 IMU</td>
+                <td class="py-3.5 px-4 font-mono text-xs">16.0 × 20.0 mm<br><span class="text-sky-400">1.6 mm PCB</span></td>
+                <td class="py-3.5 px-4 font-mono text-emerald-300 font-semibold">1.50 mm<br><span class="text-[11px] text-slate-400">(w/ foam/Blu-Tack)</span></td>
+                <td class="py-3.5 px-4 font-mono text-amber-300 font-semibold">1.85 mm</td>
+                <td class="py-3.5 px-4 text-xs text-slate-300">Latches bare edge & corners; single-sided foam tape (adhesive down on ledge) or tiny Blu-Tack dots cushion vibration.</td>
+              </tr>
+              <tr class="hover:bg-card/40">
+                <td class="py-3.5 px-4 font-semibold text-white">2× DRV8833 Breakouts (Unsoldered)</td>
+                <td class="py-3.5 px-4 font-mono text-xs">18.5 × 16.0 mm<br><span class="text-sky-400">1.6 mm PCB (no headers)</span></td>
+                <td class="py-3.5 px-4 font-mono text-emerald-300 font-semibold">1.20 mm<br><span class="text-[11px] text-slate-400">(reduced height)</span></td>
+                <td class="py-3.5 px-4 font-mono text-amber-300 font-semibold">1.85 mm</td>
+                <td class="py-3.5 px-4 text-xs text-slate-300">4.0 mm clips on pad-free 18.5 mm edges; 30 AWG wires solder directly into 16.0 mm end through-holes & snip flush (&lt;0.5 mm).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Confirmed Parts Cards Grid -->
+      <div id="bomCardsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 3: ARDUINO FIRMWARE SKETCHES                                      -->
+  <!-- ===================================================================== -->
+  <main id="view-firmware" class="hidden flex-1 px-4 sm:px-6 py-6">
+    <div class="max-w-6xl mx-auto space-y-5">
+      <div class="bg-panel border border-borderSubtle rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span class="text-xs font-mono uppercase tracking-wider text-sky-400">Arduino IDE • Board Target: Seeed Studio XIAO ESP32C6</span>
+          <h2 class="text-lg sm:text-xl font-bold text-white mt-0.5">Ready-to-Flash ESP-NOW & Flight Controller Sketches</h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1">
+            Configured with <code class="text-amber-300 font-mono">WIFI_POWER_8_5dBm</code> indoor range cap, <code class="text-emerald-300 font-mono">20 kHz</code> brushed PWM, <code class="text-rose-300 font-mono">&lt;500 ms</code> loss-of-signal failsafe, and <code class="text-sky-300 font-mono">BENCH_TEST_NO_PROPS</code> protection.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="selectSketch('mac')" id="sketch-btn-mac"
+            class="px-3.5 py-2 rounded-xl text-xs font-mono font-semibold bg-sky-500 text-slate-950 transition">
+            1. step1_read_drone_mac.ino
+          </button>
+          <button onclick="selectSketch('tx')" id="sketch-btn-tx"
+            class="px-3.5 py-2 rounded-xl text-xs font-mono font-semibold bg-card text-slate-300 hover:text-white border border-borderSubtle transition">
+            2. controller_transmitter.ino
+          </button>
+          <button onclick="selectSketch('fc')" id="sketch-btn-fc"
+            class="px-3.5 py-2 rounded-xl text-xs font-mono font-semibold bg-card text-slate-300 hover:text-white border border-borderSubtle transition">
+            3. drone_flight_controller.ino
+          </button>
+        </div>
+      </div>
+
+      <!-- Code Editor Container -->
+      <div class="bg-panel border border-borderSubtle rounded-2xl overflow-hidden shadow-xl">
+        <div class="px-4 py-3 bg-card border-b border-borderSubtle flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="flex gap-1.5">
+              <span class="w-3 h-3 rounded-full bg-rose-500/80"></span>
+              <span class="w-3 h-3 rounded-full bg-amber-400/80"></span>
+              <span class="w-3 h-3 rounded-full bg-emerald-500/80"></span>
+            </div>
+            <span id="activeSketchTitle" class="text-xs sm:text-sm font-mono font-semibold text-white ml-1">step1_read_drone_mac.ino</span>
+            <span id="activeSketchTag" class="px-2 py-0.5 text-[11px] font-mono rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">Drone XIAO</span>
+          </div>
+          <button onclick="copyActiveSketch()"
+            class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5 transition shadow">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+            Copy Sketch Code
+          </button>
+        </div>
+        <div id="sketchDescriptionBar" class="px-4 py-2.5 bg-canvas/80 border-b border-borderSubtle text-xs text-slate-300">
+          Flash this first to the Drone XIAO ESP32-C6 and open Serial Monitor at 115200 baud to copy its 6-byte MAC address.
+        </div>
+        <pre class="p-4 sm:p-5 overflow-x-auto text-xs sm:text-[13px] leading-relaxed font-mono text-slate-200 bg-[#0b0d10] max-h-[580px]"><code id="sketchCodeBlock"></code></pre>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 4: INTERACTIVE MILESTONES & BENCH TEST CASES                      -->
+  <!-- ===================================================================== -->
+  <main id="view-milestones" class="hidden flex-1 px-4 sm:px-6 py-6">
+    <div class="max-w-5xl mx-auto space-y-6">
+      <!-- Overall Progress Card -->
+      <div class="bg-panel border border-borderSubtle rounded-2xl p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+          <div>
+            <h2 class="text-lg sm:text-xl font-bold text-white">Bench Verification & First-Flight Milestones</h2>
+            <p class="text-xs sm:text-sm text-slate-400">Complete each milestone in sequence before installing the 31 mm propellers.</p>
+          </div>
+          <div class="flex items-center gap-3">
+            <span id="overallProgressLabel" class="text-sm font-mono font-bold text-emerald-400">0 / 20 Checks Passed (0%)</span>
+            <button onclick="resetAllMilestones()" class="px-3 py-1.5 rounded-lg bg-card hover:bg-rose-950/50 text-xs text-slate-400 hover:text-rose-300 border border-borderSubtle transition">
+              Reset Progress
+            </button>
+          </div>
+        </div>
+        <div class="w-full h-3 bg-canvas rounded-full overflow-hidden border border-borderSubtle">
+          <div id="overallProgressBar" class="h-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Milestones List Container -->
+      <div id="milestonesContainer" class="space-y-4">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. STATE & DATA DEFINITIONS (Strictly Confirmed Hardware)
+    // =========================================================================
+    let currentMainTab = 'schematic';
+    let currentCircuit = 'drone';      // 'drone' | 'controller'
+    let currentRenderMode = 'realistic'; // 'realistic' | 'diagram'
+    let propBladeCount = 3;            // 3 | 4
+    let isPropSpinning = true;
+    let selectedEntity = { type: 'comp', id: 'xiao_drone' };
+    let activeNetFilter = null;
+
+    // Pan & Zoom state
+    let zoomScale = 1;
+    let panX = 0;
+    let panY = 0;
+    let isPanning = false;
+    let startPanX = 0;
+    let startPanY = 0;
+
+    // Detailed Inspector Data for Every Component & Wire Net
+    const INSPECTOR_DATA = {
+      // DRONE COMPONENTS
+      battery_drone: {
+        badge: 'POWER SOURCE',
+        badgeColor: 'rose',
+        title: 'Tattu 300mAh 1S 75C 3.8V LiHV + BT2.0',
+        subtitle: '68 × 12 × 6.5 mm • ~8.2 g • Bottom C-Clip Cradle',
+        summary: 'High-discharge 1S LiHV pack mounted in the bottom open C-clip rails below the DRV8833 cover. Feeds VBAT directly to the 100µF capacitor, DRV8833 drivers, and XIAO BAT+ pad.',
+        pins: [
+          { pin: 'BT2.0 (+)', target: '100µF Cap (+), DRV1/2 VCC, XIAO BAT+', color: '#f43f5e', note: 'Red 20/24 AWG lead — never route motor power through XIAO 3V3.' },
+          { pin: 'BT2.0 (-)', target: '100µF Cap (-), Common GND', color: '#94a3b8', note: 'Black lead — common system ground reference.' }
+        ],
+        tips: [
+          'Unprotected LiHV cell (no internal BMS): disconnect immediately after landing when voltage drops near 3.5V.',
+          'Keep the BT2.0 pigtail wires routed away from the XIAO ceramic antenna corner.'
+        ]
+      },
+      cap_100uf: {
+        badge: 'DECOUPLING STAGE',
+        badgeColor: 'rose',
+        title: '100µF 10V Electrolytic Capacitor (Only)',
+        subtitle: '5 × 7 mm Radial Barrel • Across VBAT (+) and GND (-)',
+        summary: 'Your single bulk decoupling capacitor absorbs sudden battery voltage sags when all four 720 coreless motors throttle up simultaneously, preventing XIAO ESP32-C6 brownouts.',
+        pins: [
+          { pin: 'Long Lead (+)', target: 'VBAT (+) Junction', color: '#f43f5e', note: 'Positive terminal — verify polarity before soldering.' },
+          { pin: 'White Stripe (-)', target: 'GND (-) Junction', color: '#94a3b8', note: 'Negative terminal marked with white stripe on barrel.' }
+        ],
+        tips: [
+          'Trim leads to ~4 mm and tuck horizontally in the 5–6 mm gap between DRV8833 #1 and DRV8833 #2.',
+          'Note: No 0.1µF ceramic cap is required — your 100µF 10V electrolytic handles bulk rail stabilization.'
+        ]
+      },
+      xiao_drone: {
+        badge: 'FLIGHT CONTROLLER',
+        badgeColor: 'sky',
+        title: 'Seeed Studio XIAO ESP32-C6',
+        subtitle: '21.0 × 17.8 × 1.2 mm PCB • Top Spine Face • Built-In Ceramic Antenna',
+        summary: 'Runs the 250 Hz complementary filter & dual-loop PID stabilizer and receives 50 Hz ESP-NOW packets via its onboard bottom-right ceramic chip antenna.',
+        pins: [
+          { pin: 'BAT+ (Bottom)', target: 'VBAT (+) 3.8V', color: '#f43f5e', note: 'Circular pad on underside of PCB.' },
+          { pin: '3V3', target: 'MPU6050 VCC, DRV1 EEP, DRV2 EEP', color: '#fbbf24', note: 'Clean 3.3V logic & sleep-disable rail.' },
+          { pin: 'GND', target: 'Common System Ground', color: '#94a3b8', note: 'Tied to battery, IMU, and drivers.' },
+          { pin: 'D0', target: 'DRV8833 #1 AIN1 (M1 FR)', color: '#22d3ee', note: '20 kHz PWM output — Front-Right CCW.' },
+          { pin: 'D1', target: 'DRV8833 #1 BIN1 (M2 RR)', color: '#38bdf8', note: '20 kHz PWM output — Rear-Right CW.' },
+          { pin: 'D2', target: 'DRV8833 #2 AIN1 (M3 RL)', color: '#34d399', note: '20 kHz PWM output — Rear-Left CCW.' },
+          { pin: 'D3', target: 'DRV8833 #2 BIN1 (M4 FL)', color: '#e879f9', note: '20 kHz PWM output — Front-Left CW.' },
+          { pin: 'D4 / D5', target: 'MPU6050 SDA / SCL', color: '#c084fc', note: '400 kHz Fast-Mode I2C bus.' }
+        ],
+        tips: [
+          'CAD Latch: 1.50 mm bottom standoff ledge + 1.45 mm snap slot; keep left/right castellated pin edges open.',
+          'Keep the bottom-right white ceramic antenna block clear of wires and metal motor cans.'
+        ]
+      },
+      mpu6050: {
+        badge: '6-DOF IMU SENSOR',
+        badgeColor: 'purple',
+        title: 'GY-521 MPU6050 Accelerometer & Gyro',
+        subtitle: '16.0 × 20.0 × 1.6 mm PCB • Top Spine CG • Foam/Blu-Tack Isolated',
+        summary: 'Measures 3-axis angular rate and acceleration over I2C (0x68). Cushioned on single-sided foam tape or Blu-Tack dots inside its snap-in latches to reject motor vibration.',
+        pins: [
+          { pin: 'VCC', target: 'XIAO 3V3', color: '#fbbf24', note: 'Powered from clean 3.3V regulator.' },
+          { pin: 'GND', target: 'XIAO GND', color: '#94a3b8', note: 'Logic ground.' },
+          { pin: 'SDA', target: 'XIAO D4', color: '#c084fc', note: 'I2C Serial Data.' },
+          { pin: 'SCL', target: 'XIAO D5', color: '#f59e0b', note: 'I2C Serial Clock.' }
+        ],
+        tips: [
+          'Place single-sided foam tape (adhesive side down on the 1.50 mm printed ledge) or tiny Blu-Tack dots under corners.',
+          'If mounted upside-down on Tray 3, set INVERT_Y = -1.0f and INVERT_Z = -1.0f in firmware.'
+        ]
+      },
+      drv1: {
+        badge: 'MOTOR DRIVER #1',
+        badgeColor: 'cyan',
+        title: 'DRV8833 Dual H-Bridge #1 (Unsoldered)',
+        subtitle: '18.5 × 16.0 × 1.6 mm PCB • Bottom Spine Forward • No Pin Headers',
+        summary: 'Drives Motor 1 (Front-Right CCW) and Motor 2 (Rear-Right CW). Wires solder directly into the bare plated holes and trim flush to clear the 1.2 mm bottom standoff ledge.',
+        pins: [
+          { pin: 'VCC / VM', target: 'VBAT (+) 3.8V', color: '#f43f5e', note: 'Direct battery power.' },
+          { pin: 'GND, AIN2, BIN2', target: 'Common GND', color: '#94a3b8', note: 'Bridge AIN2 & BIN2 to GND for forward PWM.' },
+          { pin: 'EEP', target: 'XIAO 3V3', color: '#fbbf24', note: 'Pulls sleep pin HIGH to enable driver.' },
+          { pin: 'AIN1 / BIN1', target: 'XIAO D0 / D1', color: '#22d3ee', note: 'PWM control inputs for M1 & M2.' },
+          { pin: 'AOUT1 / AOUT2', target: 'Motor 1 (FR CCW)', color: '#22d3ee', note: 'Red (+) & Blue (-) motor leads.' },
+          { pin: 'BOUT1 / BOUT2', target: 'Motor 2 (RR CW)', color: '#38bdf8', note: 'White (+) & Black (-) motor leads.' }
+        ],
+        tips: [
+          'Snip wire tips flush (<0.5 mm) on the outer face so the 1.2 mm bottom ledge clears the battery cover.',
+          'Snap clips grip the pad-free 18.5 mm edges, leaving both 6-hole rows open.'
+        ]
+      },
+      drv2: {
+        badge: 'MOTOR DRIVER #2',
+        badgeColor: 'emerald',
+        title: 'DRV8833 Dual H-Bridge #2 (Unsoldered)',
+        subtitle: '18.5 × 16.0 × 1.6 mm PCB • Bottom Spine Rear • No Pin Headers',
+        summary: 'Drives Motor 3 (Rear-Left CCW) and Motor 4 (Front-Left CW) on the rear half of the bottom spine face.',
+        pins: [
+          { pin: 'VCC / VM', target: 'VBAT (+) 3.8V', color: '#f43f5e', note: 'Direct battery power.' },
+          { pin: 'GND, AIN2, BIN2', target: 'Common GND', color: '#94a3b8', note: 'Bridge AIN2 & BIN2 to GND for forward PWM.' },
+          { pin: 'EEP', target: 'XIAO 3V3', color: '#fbbf24', note: 'Enables H-bridge outputs.' },
+          { pin: 'AIN1 / BIN1', target: 'XIAO D2 / D3', color: '#34d399', note: 'PWM control inputs for M3 & M4.' },
+          { pin: 'AOUT1 / AOUT2', target: 'Motor 3 (RL CCW)', color: '#34d399', note: 'Red (+) & Blue (-) motor leads.' },
+          { pin: 'BOUT1 / BOUT2', target: 'Motor 4 (FL CW)', color: '#e879f9', note: 'White (+) & Black (-) motor leads.' }
+        ],
+        tips: [
+          'Route D2, D3, and 3V3 wires cleanly through the central 6.0 × 4.0 mm pass-through slot.',
+          'If any motor spins opposite to Quad-X direction during Milestone 4, swap its two AOUT or BOUT wires.'
+        ]
+      },
+      motors: {
+        badge: 'PROPULSION ACTUATORS',
+        badgeColor: 'sky',
+        title: '4× 720 Coreless Motors + 31mm Props (1.5mm Shaft)',
+        subtitle: '7 × 20 mm Cans • 3-Blade (Efficiency) & 4-Blade (High-Lift) Sets',
+        summary: 'Seated in the 7.1 mm ID friction cups with leads routed through the 2.0 mm inboard arm channels. Start flight tests with 3-blade 31mm props for longer flight time and cooler motors.',
+        pins: [
+          { pin: 'M1 (Front-Right)', target: 'DRV1 AOUT1/2', color: '#22d3ee', note: 'CCW rotation (Red / Blue leads).' },
+          { pin: 'M2 (Rear-Right)', target: 'DRV1 BOUT1/2', color: '#38bdf8', note: 'CW rotation (White / Black leads).' },
+          { pin: 'M3 (Rear-Left)', target: 'DRV2 AOUT1/2', color: '#34d399', note: 'CCW rotation (Red / Blue leads).' },
+          { pin: 'M4 (Front-Left)', target: 'DRV2 BOUT1/2', color: '#e879f9', note: 'CW rotation (White / Black leads).' }
+        ],
+        tips: [
+          'Always rest the bottom metal motor rim against a flat hard desk when pressing on 31mm props so you do not pop out the motor end-cap.',
+          'Maintain 3.5–4.0 mm vertical clearance above the top spine cover.'
+        ]
+      },
+
+      // CONTROLLER COMPONENTS
+      ctrl_battery: {
+        badge: 'CONTROLLER POWER',
+        badgeColor: 'rose',
+        title: 'Tattu 300mAh 1S LiHV + SPDT Slide Switch',
+        subtitle: 'Shared 3.8V Pack • Manual Cutoff Switch Required',
+        summary: 'Battery (+) passes through Pin 2 (Common) and Pin 1 of the SPDT mini slide switch to XIAO BAT+. Always slide OFF after use since Tattu LiHV cells have no BMS.',
+        pins: [
+          { pin: 'Battery (+)', target: 'SPDT Switch Pin 2 (Common)', color: '#f43f5e', note: 'Switched positive supply.' },
+          { pin: 'SPDT Pin 1', target: 'Controller XIAO BAT+', color: '#f43f5e', note: 'Pin 3 left unconnected (OFF position).' },
+          { pin: 'Battery (-)', target: 'Controller XIAO GND', color: '#94a3b8', note: 'Direct ground return.' }
+        ],
+        tips: [
+          'Verify zero continuity between BAT+ and GND before plugging in the Tattu pack.'
+        ]
+      },
+      ctrl_xiao: {
+        badge: '2.4 GHZ TRANSMITTER',
+        badgeColor: 'sky',
+        title: 'Seeed Studio XIAO ESP32-C6 (Controller)',
+        subtitle: '50 Hz ESP-NOW Packet Sender • WIFI_POWER_8_5dBm',
+        summary: 'Samples all four 12-bit analog joystick axes (A0–A3) and two push-button switches (D4–D5) at 50 Hz and transmits packed control frames to the drone MAC address.',
+        pins: [
+          { pin: '3V3 / GND', target: 'Left & Right KY-023 Joysticks', color: '#fbbf24', note: 'Supply joysticks strictly with 3.3V (never 5V).' },
+          { pin: 'A0 / A1 / D4', target: 'Left Stick (Thr, Yaw, SW1)', color: '#22d3ee', note: 'Throttle, Yaw, and Left Arm button.' },
+          { pin: 'A2 / A3 / D5', target: 'Right Stick (Pitch, Roll, SW2)', color: '#c084fc', note: 'Pitch, Roll, and Right Arm button.' }
+        ],
+        tips: [
+          'Keep the bottom-right ceramic antenna corner facing outward away from the metal joystick gimbal housings.'
+        ]
+      },
+      ctrl_sticks: {
+        badge: 'DUAL GIMBAL INPUTS',
+        badgeColor: 'cyan',
+        title: '2× PS2 / KY-023 Dual-Axis Thumbsticks',
+        subtitle: '10kΩ Potentiometers + Tactile Arm Switches (SW1 + SW2)',
+        summary: 'Mode-2 flight controls: Left stick controls Throttle (A0) and Yaw (A1); Right stick controls Pitch (A2) and Roll (A3). Holding both stick clicks (D4 + D5) for 1.0s arms/disarms.',
+        pins: [
+          { pin: 'Left VRy / VRx / SW', target: 'XIAO A0 / A1 / D4', color: '#22d3ee', note: 'Throttle, Yaw, Arm Switch 1.' },
+          { pin: 'Right VRy / VRx / SW', target: 'XIAO A2 / A3 / D5', color: '#c084fc', note: 'Pitch, Roll, Arm Switch 2.' },
+          { pin: 'Both VCC / GND', target: 'XIAO 3V3 / GND', color: '#fbbf24', note: '3.3V analog reference rail.' }
+        ],
+        tips: [
+          'Internal pull-ups (INPUT_PULLUP) are enabled on D4 and D5 in firmware—no external resistors needed.'
+        ]
+      },
+      tp4056: {
+        badge: 'BENCH CHARGER',
+        badgeColor: 'emerald',
+        title: 'TP4056 USB-C 1S Battery Charger',
+        subtitle: 'Standalone Bench Charger • BT2.0 Male Pigtail on B+ / B-',
+        summary: 'Charges your Tattu 300mAh 1S packs off-board via USB-C. Wire only B+ and B- to a BT2.0 male pigtail; leave OUT+ and OUT- unconnected.',
+        pins: [
+          { pin: 'B+ Pad', target: 'BT2.0 Male (+) Red', color: '#f43f5e', note: 'Battery positive charge terminal.' },
+          { pin: 'B- Pad', target: 'BT2.0 Male (-) Black', color: '#94a3b8', note: 'Battery negative charge terminal.' },
+          { pin: 'OUT+ / OUT-', target: 'Unconnected (NC)', color: '#64748b', note: 'Not used for standalone charging.' }
+        ],
+        tips: [
+          'Optional: Replace stock R3 (1.2kΩ, 1A) with 2.4kΩ–3.3kΩ for gentler ~360–500 mA charging.'
+        ]
+      }
+    };
+
+    // Net Descriptions when hovering/clicking wires
+    const NET_INFO = {
+      VBAT: {
+        badge: 'POWER NET • VBAT',
+        badgeColor: 'rose',
+        title: '1S Battery High-Current Rail (3.5V – 4.35V)',
+        subtitle: 'BT2.0 (+) → 100µF 10V Electrolytic (+) → DRV8833 #1/2 VCC & XIAO BAT+',
+        summary: 'Carries full motor burst current directly from the Tattu 300mAh 75C pack, stabilized by your 100µF 10V electrolytic capacitor.',
+        pins: [
+          { pin: 'Source', target: 'Tattu 1S LiHV BT2.0 (+)', color: '#f43f5e', note: 'Use 20–24 AWG lead up to capacitor node.' },
+          { pin: 'Loads', target: '100µF Cap (+), DRV1 VCC, DRV2 VCC, XIAO BAT+', color: '#f43f5e', note: 'Never connect to XIAO 3V3 pin!' }
+        ],
+        tips: ['Verify >10 kΩ resistance between VBAT and GND with a multimeter before plugging in the battery.']
+      },
+      '3V3': {
+        badge: 'LOGIC RAIL • 3.3V',
+        badgeColor: 'amber',
+        title: 'Regulated 3.3V Logic & Driver Enable Bus',
+        subtitle: 'XIAO 3V3 → MPU6050 VCC + DRV8833 #1 EEP + DRV8833 #2 EEP',
+        summary: 'Clean 3.3V output from the XIAO ESP32-C6 LDO powers the GY-521 IMU and pulls both DRV8833 sleep pins (EEP) HIGH so the H-bridges stay active.',
+        pins: [
+          { pin: 'Source', target: 'XIAO ESP32-C6 3V3 Pin', color: '#fbbf24', note: '30 AWG Red silicone wire.' },
+          { pin: 'Destinations', target: 'MPU6050 VCC, DRV1 EEP, DRV2 EEP', color: '#fbbf24', note: 'Passes through 6.0 × 4.0 mm spine hole.' }
+        ],
+        tips: ['In Controller mode, this 3V3 pin also powers both KY-023 joysticks safely within ESP32-C6 ADC limits.']
+      },
+      GND: {
+        badge: 'REFERENCE • GND',
+        badgeColor: 'slate',
+        title: 'Common System Ground & Slow-Decay Tie',
+        subtitle: 'Battery (-) ↔ 100µF (-) ↔ XIAO GND ↔ MPU6050 GND ↔ DRV1/2 GND, AIN2, BIN2',
+        summary: 'Unified 0V reference across power and logic. Tying AIN2 and BIN2 to GND on both DRV8833 boards configures unidirectional 20 kHz PWM motor speed control.',
+        pins: [
+          { pin: 'Power Ground', target: 'BT2.0 (-), 100µF (-), DRV1/2 GND', color: '#94a3b8', note: 'Star-join near the 100µF capacitor negative leg.' },
+          { pin: 'Logic & Bridge Tie', target: 'XIAO GND, MPU6050 GND, DRV1/2 AIN2 & BIN2', color: '#94a3b8', note: 'Bridge AIN2/BIN2 to adjacent GND pad on each DRV.' }
+        ],
+        tips: ['Check continuity across every GND pad before applying power.']
+      },
+      I2C: {
+        badge: 'SENSOR BUS • I2C 400kHz',
+        badgeColor: 'purple',
+        title: 'GY-521 MPU6050 I2C Communication Bus',
+        subtitle: 'XIAO D4 (SDA) & D5 (SCL) ↔ MPU6050 SDA & SCL (Address 0x68)',
+        summary: 'Streams 6-DOF gyroscope and accelerometer packets at 250 Hz loop speed to the XIAO ESP32-C6 complementary filter.',
+        pins: [
+          { pin: 'D4 (SDA)', target: 'MPU6050 SDA', color: '#c084fc', note: '30 AWG wire on top spine deck.' },
+          { pin: 'D5 (SCL)', target: 'MPU6050 SCL', color: '#f59e0b', note: '30 AWG wire on top spine deck.' }
+        ],
+        tips: ['GY-521 includes built-in 4.7kΩ pull-up resistors—no external resistors required.']
+      },
+      PWM: {
+        badge: 'CONTROL & MOTOR DRIVE',
+        badgeColor: 'cyan',
+        title: '20 kHz PWM Signals & Brushed Motor Outputs',
+        subtitle: 'XIAO D0–D3 → DRV8833 AIN1/BIN1 → Motors M1–M4',
+        summary: 'Four independent 10-bit 20 kHz PWM channels control motor thrust without audible whining. M1 & M3 spin CCW; M2 & M4 spin CW.',
+        pins: [
+          { pin: 'D0 → DRV1 AIN1', target: 'M1 Front-Right (CCW)', color: '#22d3ee', note: 'AOUT1 (Red) / AOUT2 (Blue).' },
+          { pin: 'D1 → DRV1 BIN1', target: 'M2 Rear-Right (CW)', color: '#38bdf8', note: 'BOUT1 (White) / BOUT2 (Black).' },
+          { pin: 'D2 → DRV2 AIN1', target: 'M3 Rear-Left (CCW)', color: '#34d399', note: 'AOUT1 (Red) / AOUT2 (Blue).' },
+          { pin: 'D3 → DRV2 BIN1', target: 'M4 Front-Left (CW)', color: '#e879f9', note: 'BOUT1 (White) / BOUT2 (Black).' }
+        ],
+        tips: ['Keep BENCH_TEST_NO_PROPS = true until all four spin directions are verified in Milestone 4.']
+      }
+    };
+
+    // =========================================================================
+    // 2. RENDER SCHEMATIC SVG (REALISTIC & BLOCK DIAGRAM MODES)
+    // =========================================================================
+    function renderSchematic() {
+      const wiresLayer = document.getElementById('wiresLayer');
+      const compLayer = document.getElementById('componentsLayer');
+      wiresLayer.innerHTML = '';
+      compLayer.innerHTML = '';
+
+      if (currentCircuit === 'drone') {
+        renderDroneCircuit(wiresLayer, compLayer);
+      } else {
+        renderControllerCircuit(wiresLayer, compLayer);
+      }
+      applyNetHighlighting();
+    }
+
+    function addWire(layer, d, color, net, width = 2.6, dashed = false) {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', d);
+      path.setAttribute('stroke', color);
+      path.setAttribute('stroke-width', width);
+      path.setAttribute('data-net', net);
+      path.classList.add('wire-path');
+      if (dashed) path.setAttribute('stroke-dasharray', '6 4');
+      path.addEventListener('mouseenter', () => {
+        if (!activeNetFilter) highlightNetTemp(net);
+      });
+      path.addEventListener('mouseleave', () => {
+        if (!activeNetFilter) applyNetHighlighting();
+      });
+      path.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectedEntity = { type: 'net', id: net };
+        activeNetFilter = net;
+        applyNetHighlighting();
+        renderInspector();
+      });
+      layer.appendChild(path);
+    }
+
+    function createGroup(layer, id, x, y) {
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('transform', `translate(${x}, ${y})`);
+      g.setAttribute('data-comp', id);
+      g.classList.add('comp-node');
+      if (selectedEntity.type === 'comp' && selectedEntity.id === id) {
+        g.classList.add('comp-selected');
+      }
+      g.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectedEntity = { type: 'comp', id };
+        activeNetFilter = null;
+        renderSchematic();
+        renderInspector();
+      });
+      layer.appendChild(g);
+      return g;
+    }
+
+    function svgEl(tag, attrs = {}, textContent = null) {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        el.setAttribute(k, v);
+      }
+      if (textContent !== null) el.textContent = textContent;
+      return el;
+    }
+
+    // --- DRONE CIRCUIT SVG ---
+    function renderDroneCircuit(wires, comps) {
+      const realistic = currentRenderMode === 'realistic';
+
+      // WIRES (Curved Schematik-style Bezier traces)
+      // 1. Battery (+) -> 100uF Cap (+) -> XIAO BAT+, DRV1 VCC, DRV2 VCC (VBAT #f43f5e)
+      addWire(wires, 'M 250 130 C 310 130, 310 315, 365 315', '#f43f5e', 'VBAT', 3.2);
+      addWire(wires, 'M 250 130 C 370 130, 420 215, 515 215', '#f43f5e', 'VBAT', 3.0);
+      addWire(wires, 'M 365 315 C 440 315, 460 465, 515 465', '#f43f5e', 'VBAT', 2.8);
+      addWire(wires, 'M 365 315 C 430 315, 450 615, 515 615', '#f43f5e', 'VBAT', 2.8);
+
+      // 2. Battery (-) -> 100uF Cap (-) -> Common GND (#94a3b8)
+      addWire(wires, 'M 250 160 C 295 160, 295 345, 365 345', '#94a3b8', 'GND', 3.0);
+      addWire(wires, 'M 365 345 C 430 345, 445 255, 515 255', '#94a3b8', 'GND', 2.5);
+      addWire(wires, 'M 365 345 C 320 420, 280 510, 250 510', '#94a3b8', 'GND', 2.3);
+      // DRV1 & DRV2 GND + AIN2 + BIN2 ties
+      addWire(wires, 'M 365 345 C 430 345, 450 485, 515 485', '#94a3b8', 'GND', 2.5);
+      addWire(wires, 'M 490 485 L 490 525 L 515 525', '#94a3b8', 'GND', 2.0);
+      addWire(wires, 'M 490 525 L 490 545 L 515 545', '#94a3b8', 'GND', 2.0);
+      addWire(wires, 'M 365 345 C 425 345, 445 635, 515 635', '#94a3b8', 'GND', 2.5);
+      addWire(wires, 'M 482 635 L 482 675 L 515 675', '#94a3b8', 'GND', 2.0);
+      addWire(wires, 'M 482 675 L 482 695 L 515 695', '#94a3b8', 'GND', 2.0);
+
+      // 3. 3V3 Logic Rail (#fbbf24) -> MPU6050 VCC, DRV1 EEP, DRV2 EEP
+      addWire(wires, 'M 515 235 C 410 235, 340 490, 250 490', '#fbbf24', '3V3', 2.6);
+      addWire(wires, 'M 515 235 C 460 235, 460 505, 515 505', '#fbbf24', '3V3', 2.4);
+      addWire(wires, 'M 468 505 L 468 655 L 515 655', '#fbbf24', '3V3', 2.4);
+
+      // 4. I2C Bus (#c084fc SDA, #f59e0b SCL) -> MPU6050
+      addWire(wires, 'M 515 355 C 400 355, 340 530, 250 530', '#c084fc', 'I2C', 2.6);
+      addWire(wires, 'M 515 375 C 410 375, 350 550, 250 550', '#f59e0b', 'I2C', 2.6);
+
+      // 5. PWM Signals D0-D3 -> DRV1 & DRV2
+      addWire(wires, 'M 515 275 C 445 275, 445 515, 515 515', '#22d3ee', 'PWM', 2.5);
+      addWire(wires, 'M 515 295 C 435 295, 435 535, 515 535', '#38bdf8', 'PWM', 2.5);
+      addWire(wires, 'M 515 315 C 425 315, 425 665, 515 665', '#34d399', 'PWM', 2.5);
+      addWire(wires, 'M 515 335 C 415 335, 415 685, 515 685', '#e879f9', 'PWM', 2.5);
+
+      // 6. DRV Outputs -> 4x 720 Motors
+      addWire(wires, 'M 755 480 C 835 480, 860 135, 950 135', '#22d3ee', 'PWM', 2.6);
+      addWire(wires, 'M 755 500 C 845 500, 870 155, 950 155', '#0284c7', 'PWM', 2.6);
+
+      addWire(wires, 'M 755 525 C 840 525, 865 305, 950 305', '#38bdf8', 'PWM', 2.6);
+      addWire(wires, 'M 755 545 C 850 545, 875 325, 950 325', '#64748b', 'PWM', 2.6);
+
+      addWire(wires, 'M 755 630 C 840 630, 865 475, 950 475', '#34d399', 'PWM', 2.6);
+      addWire(wires, 'M 755 650 C 850 650, 875 495, 950 495', '#059669', 'PWM', 2.6);
+
+      addWire(wires, 'M 755 675 C 840 675, 865 645, 950 645', '#e879f9', 'PWM', 2.6);
+      addWire(wires, 'M 755 695 C 850 695, 875 665, 950 665', '#94a3b8', 'PWM', 2.6);
+
+      // --- COMPONENT 1: Tattu 300mAh 1S LiHV Battery + BT2.0 ---
+      const batG = createGroup(comps, 'battery_drone', 40, 85);
+      batG.appendChild(svgEl('rect', { x: 0, y: 0, width: 210, height: 105, rx: 12, fill: '#161920', stroke: '#2a303c', 'stroke-width': 1.5 }));
+      if (realistic) {
+        // White/Red Tattu LiHV stick cell + Blue BT2.0 connector
+        batG.appendChild(svgEl('rect', { x: 14, y: 26, width: 132, height: 42, rx: 5, fill: '#f8fafc', stroke: '#cbd5e1', 'stroke-width': 1 }));
+        batG.appendChild(svgEl('rect', { x: 14, y: 26, width: 42, height: 42, rx: 4, fill: '#dc2626' }));
+        batG.appendChild(svgEl('text', { x: 35, y: 51, 'text-anchor': 'middle', fill: '#fff', 'font-size': '10', 'font-weight': 'bold', 'font-family': 'Inter' }, 'TATTU'));
+        batG.appendChild(svgEl('text', { x: 102, y: 44, 'text-anchor': 'middle', fill: '#0f172a', 'font-size': '9', 'font-weight': 'bold', 'font-family': 'JetBrains Mono' }, '300mAh 1S'));
+        batG.appendChild(svgEl('text', { x: 102, y: 57, 'text-anchor': 'middle', fill: '#dc2626', 'font-size': '8.5', 'font-weight': 'bold', 'font-family': 'JetBrains Mono' }, '75C 3.8V HV'));
+        // Blue BT2.0 plug
+        batG.appendChild(svgEl('rect', { x: 158, y: 33, width: 36, height: 28, rx: 4, fill: '#2563eb', stroke: '#60a5fa', 'stroke-width': 1 }));
+        batG.appendChild(svgEl('text', { x: 176, y: 50, 'text-anchor': 'middle', fill: '#fff', 'font-size': '8', 'font-family': 'JetBrains Mono' }, 'BT2.0'));
+      } else {
+        batG.appendChild(svgEl('text', { x: 14, y: 26, fill: '#f8fafc', 'font-size': '12', 'font-weight': 'bold' }, 'Tattu 1S LiHV Battery'));
+        batG.appendChild(svgEl('text', { x: 14, y: 44, fill: '#94a3b8', 'font-size': '10', 'font-family': 'JetBrains Mono' }, '300mAh • 75C • BT2.0'));
+      }
+      batG.appendChild(svgEl('circle', { cx: 210, cy: 45, r: 4.5, fill: '#f43f5e' }));
+      batG.appendChild(svgEl('text', { x: 198, y: 48, 'text-anchor': 'end', fill: '#fda4af', 'font-size': '9', 'font-family': 'JetBrains Mono' }, '+'));
+      batG.appendChild(svgEl('circle', { cx: 210, cy: 75, r: 4.5, fill: '#94a3b8' }));
+      batG.appendChild(svgEl('text', { x: 198, y: 78, 'text-anchor': 'end', fill: '#cbd5e1', 'font-size': '9', 'font-family': 'JetBrains Mono' }, '-'));
+      batG.appendChild(svgEl('text', { x: 14, y: 92, fill: '#64748b', 'font-size': '9.5', 'font-family': 'JetBrains Mono' }, '68×12×6.5mm (Bottom C-Clip)'));
+
+      // --- COMPONENT 2: 100uF 10V Electrolytic Capacitor ONLY ---
+      const capG = createGroup(comps, 'cap_100uf', 260, 275);
+      capG.appendChild(svgEl('rect', { x: 0, y: 0, width: 120, height: 95, rx: 12, fill: '#161920', stroke: '#2a303c', 'stroke-width': 1.5 }));
+      if (realistic) {
+        // Radial Electrolytic Barrel with white negative stripe
+        capG.appendChild(svgEl('rect', { x: 22, y: 24, width: 64, height: 46, rx: 6, fill: 'url(#capBody)', stroke: '#52525b', 'stroke-width': 1 }));
+        capG.appendChild(svgEl('text', { x: 45, y: 44, 'text-anchor': 'middle', fill: '#fbbf24', 'font-size': '9.5', 'font-weight': 'bold', 'font-family': 'JetBrains Mono' }, '100µF'));
+        capG.appendChild(svgEl('text', { x: 45, y: 57, 'text-anchor': 'middle', fill: '#e4e4e7', 'font-size': '8.5', 'font-family': 'JetBrains Mono' }, '10V'));
+        capG.appendChild(svgEl('text', { x: 75, y: 51, 'text-anchor': 'middle', fill: '#18181b', 'font-size': '11', 'font-weight': 'bold' }, '−'));
+      } else {
+        capG.appendChild(svgEl('text', { x: 12, y: 24, fill: '#f8fafc', 'font-size': '11', 'font-weight': 'bold' }, '100µF 10V Cap'));
+        capG.appendChild(svgEl('text', { x: 12, y: 40, fill: '#94a3b8', 'font-size': '9.5', 'font-family': 'JetBrains Mono' }, 'Electrolytic Only'));
+      }
+      capG.appendChild(svgEl('circle', { cx: 105, cy: 40, r: 4.5, fill: '#f43f5e' }));
+      capG.appendChild(svgEl('circle', { cx: 105, cy: 70, r: 4.5, fill: '#94a3b8' }));
+      capG.appendChild(svgEl('text', { x: 12, y: 84, fill: '#fbbf24', 'font-size': '8.5', 'font-family': 'JetBrains Mono' }, 'Bulk Rail Filter'));
+
+      // --- COMPONENT 3: GY-521 MPU6050 IMU ---
+      const imuG = createGroup(comps, 'mpu6050', 40, 455);
+      imuG.appendChild(svgEl('rect', { x: 0, y: 0, width: 210, height: 125, rx: 12, fill: '#161920', stroke: '#2a303c', 'stroke-width': 1.5 }));
+      if (realistic) {
+        // Blue GY-521 PCB with QFN-24 chip & 8 gold holes
+        imuG.appendChild(svgEl('rect', { x: 14, y: 18, width: 132, height: 84, rx: 4, fill: '#1d4ed8', stroke: '#3b82f6', 'stroke-width': 1 }));
+        // Central QFN MPU6050 IC
+        imuG.appendChild(svgEl('rect', { x: 64, y: 42, width: 32, height: 32, rx: 2, fill: '#18181b', stroke: '#64748b', 'stroke-width': 0.8 }));
+        imuG.appendChild(svgEl('text', { x: 80, y: 60, 'text-anchor': 'middle', fill: '#94a3b8', 'font-size': '6.5', 'font-family': 'JetBrains Mono' }, 'MPU6050'));
+        // SMD caps & LED
+        imuG.appendChild(svgEl('rect', { x: 35, y: 32, width: 10, height: 6, fill: '#d97706' }));
+        imuG.appendChild(svgEl('rect', { x: 35, y: 78, width: 10, height: 6, fill: '#22c55e' }));
+        // 8 Gold through-holes along right edge
+        for (let i = 0; i < 8; i++) {
+          imuG.appendChild(svgEl('circle', { cx: 136, cy: 25 + i * 10, r: 2.8, fill: '#0f1115', stroke: '#fbbf24', 'stroke-width': 1.2 }));
+        }
+      } else {
+        imuG.appendChild(svgEl('text', { x: 14, y: 26, fill: '#f8fafc', 'font-size': '12', 'font-weight': 'bold' }, 'GY-521 MPU6050'));
+        imuG.appendChild(svgEl('text', { x: 14, y: 44, fill: '#94a3b8', 'font-size': '9.5', 'font-family': 'JetBrains Mono' }, '6-DOF I2C IMU (0x68)'));
+      }
+      const imuPins = [
+        { y: 35, label: 'VCC', c: '#fbbf24' },
+        { y: 55, label: 'GND', c: '#94a3b8' },
+        { y: 75, label: 'SDA', c: '#c084fc' },
+        { y: 95, label: 'SCL', c: '#f59e0b' }
+      ];
+      imuPins.forEach(p => {
+        imuG.appendChild(svgEl('circle', { cx: 210, cy: p.y, r: 4, fill: p.c }));
+        imuG.appendChild(svgEl('text', { x: 200, y: p.y + 3, 'text-anchor': 'end', fill: '#e2e8f0', 'font-size': '9', 'font-family': 'JetBrains Mono' }, p.label));
+      });
+      imuG.appendChild(svgEl('text', { x: 14, y: 115, fill: '#64748b', 'font-size': '8.5', 'font-family': 'JetBrains Mono' }, '16×20mm • Foam/Blu-Tack Ledge'));
+
+      // --- COMPONENT 4: Seeed Studio XIAO ESP32-C6 (Drone FC) ---
+      const xiaoG = createGroup(comps, 'xiao_drone', 515, 175);
+      xiaoG.appendChild(svgEl('rect', { x: 0, y: 0, width: 240, height: 225, rx: 14, fill: '#161920', stroke: '#38bdf8', 'stroke-width': 1.6 }));
+      if (realistic) {
+        // Black XIAO PCB
+        xiaoG.appendChild(svgEl('rect', { x: 64, y: 24, width: 112, height: 156, rx: 6, fill: '#111827', stroke: '#374151', 'stroke-width': 1.2 }));
+        // Silver USB-C Receptacle at Top
+        xiaoG.appendChild(svgEl('rect', { x: 96, y: 12, width: 48, height: 32, rx: 4, fill: 'url(#metalShield)', stroke: '#64748b', 'stroke-width': 1 }));
+        // Silver ESP32-C6 RF Shield Can
+        xiaoG.appendChild(svgEl('rect', { x: 78, y: 54, width: 84, height: 86, rx: 3, fill: 'url(#metalShield)', stroke: '#64748b', 'stroke-width': 1 }));
+        xiaoG.appendChild(svgEl('text', { x: 120, y: 88, 'text-anchor': 'middle', fill: '#0f172a', 'font-size': '8.5', 'font-weight': 'bold', 'font-family': 'Inter' }, 'seeed studio'));
+        xiaoG.appendChild(svgEl('text', { x: 120, y: 102, 'text-anchor': 'middle', fill: '#1e293b', 'font-size': '8', 'font-weight': 'bold', 'font-family': 'JetBrains Mono' }, 'XIAO-ESP32-C6'));
+        // Gold U.FL connector (bottom-left)
+        xiaoG.appendChild(svgEl('circle', { cx: 88, cy: 162, r: 6, fill: '#f59e0b', stroke: '#fef08a', 'stroke-width': 1 }));
+        xiaoG.appendChild(svgEl('circle', { cx: 88, cy: 162, r: 2, fill: '#78350f' }));
+        // White/Beige Onboard Ceramic Antenna (bottom-right)
+        xiaoG.appendChild(svgEl('rect', { x: 128, y: 155, width: 32, height: 13, rx: 2, fill: '#f5f5f4', stroke: '#a8a29e', 'stroke-width': 1 }));
+        xiaoG.appendChild(svgEl('text', { x: 144, y: 177, 'text-anchor': 'middle', fill: '#34d399', 'font-size': '7.5', 'font-family': 'JetBrains Mono' }, 'ANTENNA'));
+        // Castellated gold edge pads
+        for (let i = 0; i < 7; i++) {
+          xiaoG.appendChild(svgEl('rect', { x: 60, y: 46 + i * 16, width: 6, height: 8, rx: 1, fill: '#fbbf24' }));
+          xiaoG.appendChild(svgEl('rect', { x: 174, y: 46 + i * 16, width: 6, height: 8, rx: 1, fill: '#fbbf24' }));
+        }
+      } else {
+        xiaoG.appendChild(svgEl('text', { x: 120, y: 30, 'text-anchor': 'middle', fill: '#f8fafc', 'font-size': '13', 'font-weight': 'bold' }, 'XIAO ESP32-C6'));
+        xiaoG.appendChild(svgEl('text', { x: 120, y: 48, 'text-anchor': 'middle', fill: '#38bdf8', 'font-size': '10', 'font-family': 'JetBrains Mono' }, 'Flight Controller MCU'));
+      }
+      const xiaoLeftPins = [
+        { y: 40, label: 'BAT+', c: '#f43f5e' },
+        { y: 60, label: '3V3', c: '#fbbf24' },
+        { y: 80, label: 'GND', c: '#94a3b8' },
+        { y: 100, label: 'D0 (M1)', c: '#22d3ee' },
+        { y: 120, label: 'D1 (M2)', c: '#38bdf8' },
+        { y: 140, label: 'D2 (M3)', c: '#34d399' },
+        { y: 160, label: 'D3 (M4)', c: '#e879f9' },
+        { y: 180, label: 'D4 SDA', c: '#c084fc' },
+        { y: 200, label: 'D5 SCL', c: '#f59e0b' }
+      ];
+      xiaoLeftPins.forEach(p => {
+        xiaoG.appendChild(svgEl('circle', { cx: 0, cy: p.y, r: 4, fill: p.c }));
+        xiaoG.appendChild(svgEl('text', { x: 10, y: p.y + 3, fill: '#e2e8f0', 'font-size': '8.5', 'font-family': 'JetBrains Mono' }, p.label));
+      });
+      xiaoG.appendChild(svgEl('text', { x: 120, y: 215, 'text-anchor': 'middle', fill: '#94a3b8', 'font-size': '8.5', 'font-family': 'JetBrains Mono' }, '21×17.8mm • 1.5mm Ledge'));
+
+      // --- COMPONENT 5 & 6: 2x Unsoldered DRV8833 Breakouts ---
+      function buildDrvCard(id, yPos, title, mTop, mBot, cTop, cBot) {
+        const g = createGroup(comps, id, 515, yPos);
+        g.appendChild(svgEl('rect', { x: 0, y: 0, width: 240, height: 125, rx: 12, fill: '#161920', stroke: '#2a303c', 'stroke-width': 1.5 }));
+        if (realistic) {
+          // Dark black DRV8833 PCB with TSSOP-16 chip & 2 rows of 6 bare gold holes
+          g.appendChild(svgEl('rect', { x: 64, y: 16, width: 112, height: 92, rx: 4, fill: '#090d16', stroke: '#334155', 'stroke-width': 1.2 }));
+          g.appendChild(svgEl('rect', { x: 102, y: 38, width: 36, height: 48, rx: 2, fill: '#1e293b', stroke: '#64748b', 'stroke-width': 0.8 }));
+          g.appendChild(svgEl('text', { x: 120, y: 64, 'text-anchor': 'middle', fill: '#cbd5e1', 'font-size': '7', 'font-family': 'JetBrains Mono' }, 'DRV8833'));
+          // SMD caps
+          g.appendChild(svgEl('rect', { x: 84, y: 24, width: 12, height: 7, fill: '#d97706' }));
+          g.appendChild(svgEl('rect', { x: 144, y: 92, width: 12, height: 7, fill: '#b45309' }));
+          // Bare gold plated through-holes (no headers)
+          for (let i = 0; i < 6; i++) {
+            g.appendChild(svgEl('circle', { cx: 74, cy: 25 + i * 14.5, r: 3, fill: '#0f1115', stroke: '#fbbf24', 'stroke-width': 1.3 }));
+            g.appendChild(svgEl('circle', { cx: 166, cy: 25 + i * 14.5, r: 3, fill: '#0f1115', stroke: '#fbbf24', 'stroke-width': 1.3 }));
+          }
+        } else {
+          g.appendChild(svgEl('text', { x: 120, y: 28, 'text-anchor': 'middle', fill: '#f8fafc', 'font-size': '11.5', 'font-weight': 'bold' }, title));
+          g.appendChild(svgEl('text', { x: 120, y: 44, 'text-anchor': 'middle', fill: '#94a3b8', 'font-size': '9', 'font-family': 'JetBrains Mono' }, 'Unsoldered Bare Pads'));
+        }
+        const leftPins = [
+          { y: 25, l: 'VCC', c: '#f43f5e' },
+          { y: 45, l: 'GND', c: '#94a3b8' },
+          { y: 65, l: 'EEP', c: '#fbbf24' },
+          { y: 75, l: 'AIN1', c: cTop },
+          { y: 85, l: 'AIN2', c: '#94a3b8' },
+          { y: 95, l: 'BIN1', c: cBot },
+          { y: 105, l: 'BIN2', c: '#94a3b8' }
+        ];
+        leftPins.forEach(p => {
+          g.appendChild(svgEl('circle', { cx: 0, cy: p.y, r: 3.5, fill: p.c }));
+          g.appendChild(svgEl('text', { x: 9, y: p.y + 3, fill: '#cbd5e1', 'font-size': '8', 'font-family': 'JetBrains Mono' }, p.l));
+        });
+        const rightPins = [
+          { y: 40, l: 'AOUT1', c: cTop },
+          { y: 60, l: 'AOUT2', c: cTop },
+          { y: 85, l: 'BOUT1', c: cBot },
+          { y: 105, l: 'BOUT2', c: cBot }
+        ];
+        rightPins.forEach(p => {
+          g.appendChild(svgEl('circle', { cx: 240, cy: p.y, r: 3.5, fill: p.c }));
+          g.appendChild(svgEl('text', { x: 231, y: p.y + 3, 'text-anchor': 'end', fill: '#cbd5e1', 'font-size': '8', 'font-family': 'JetBrains Mono' }, p.l));
+        });
+        g.appendChild(svgEl('text', { x: 120, y: 119, 'text-anchor': 'middle', fill: '#64748b', 'font-size': '8', 'font-family': 'JetBrains Mono' }, `${title} • 1.2mm Ledge`));
+      }
+
+      buildDrvCard('drv1', 440, 'DRV8833 #1 (M1/M2)', 'M1', 'M2', '#22d3ee', '#38bdf8');
+      buildDrvCard('drv2', 590, 'DRV8833 #2 (M3/M4)', 'M3', 'M4', '#34d399', '#e879f9');
+
+      // --- COMPONENT 7: 4x 720 Coreless Motors + 31mm 3-Blade Propellers ---
+      const motorSpecs = [
+        { y: 95, name: 'M1 • Front-Right', dir: 'CCW', wires: 'Red / Blue', c1: '#22d3ee', c2: '#0284c7', spin: 'prop-spin-ccw' },
+        { y: 265, name: 'M2 • Rear-Right', dir: 'CW', wires: 'White / Black', c1: '#38bdf8', c2: '#64748b', spin: 'prop-spin-cw' },
+        { y: 435, name: 'M3 • Rear-Left', dir: 'CCW', wires: 'Red / Blue', c1: '#34d399', c2: '#059669', spin: 'prop-spin-ccw' },
+        { y: 605, name: 'M4 • Front-Left', dir: 'CW', wires: 'White / Black', c1: '#e879f9', c2: '#94a3b8', spin: 'prop-spin-cw' }
+      ];
+
+      motorSpecs.forEach((m, idx) => {
+        const mg = createGroup(comps, 'motors', 950, m.y);
+        mg.appendChild(svgEl('rect', { x: 0, y: 0, width: 255, height: 114, rx: 14, fill: '#161920', stroke: '#2a303c', 'stroke-width': 1.5 }));
+        if (realistic) {
+          // 7x20mm cylindrical 720 motor can
+          mg.appendChild(svgEl('rect', { x: 24, y: 36, width: 84, height: 42, rx: 6, fill: 'url(#motorCan)', stroke: '#94a3b8', 'stroke-width': 1 }));
+          mg.appendChild(svgEl('rect', { x: 108, y: 52, width: 24, height: 10, rx: 2, fill: '#e2e8f0' }));
+          mg.appendChild(svgEl('text', { x: 66, y: 61, 'text-anchor': 'middle', fill: '#0f172a', 'font-size': '9.5', 'font-weight': 'bold', 'font-family': 'JetBrains Mono' }, `720 #${idx + 1}`));
+          // 1.5mm Shaft & 31mm Propeller (Centered strictly at 0,0 inside propGroup)
+          const propGroup = svgEl('g', { transform: 'translate(178, 57)' });
+          // Outer 31mm swept disc boundary (stationary)
+          propGroup.appendChild(svgEl('circle', { cx: 0, cy: 0, r: 42, fill: 'none', stroke: m.c1, 'stroke-width': 1, 'stroke-dasharray': '3 3', opacity: '0.45' }));
+          // Invisible symmetric bounding ring ensures transform-box: fill-box center is always exact (0,0)
+          const blades = svgEl('g', { class: `${m.spin}${isPropSpinning ? '' : ' prop-paused'}` });
+          blades.appendChild(svgEl('circle', { cx: 0, cy: 0, r: 40, fill: 'transparent' }));
+          const stepDeg = 360 / propBladeCount;
+          const bladeRx = propBladeCount === 4 ? 5.5 : 6.5;
+          for (let b = 0; b < propBladeCount; b++) {
+            blades.appendChild(svgEl('ellipse', {
+              cx: 0, cy: -20, rx: bladeRx, ry: 19,
+              fill: m.c1, opacity: '0.82',
+              transform: `rotate(${b * stepDeg})`
+            }));
+          }
+          // Center 1.5mm shaft hub
+          blades.appendChild(svgEl('circle', { cx: 0, cy: 0, r: 5.5, fill: '#e2e8f0', stroke: '#0f172a', 'stroke-width': 1.2 }));
+          blades.appendChild(svgEl('circle', { cx: 0, cy: 0, r: 1.8, fill: '#334155' }));
+          propGroup.appendChild(blades);
+          mg.appendChild(propGroup);
+        }
+        mg.appendChild(svgEl('circle', { cx: 0, cy: 40, r: 4, fill: m.c1 }));
+        mg.appendChild(svgEl('circle', { cx: 0, cy: 60, r: 4, fill: m.c2 }));
+        mg.appendChild(svgEl('text', { x: 14, y: 20, fill: '#f8fafc', 'font-size': '11', 'font-weight': 'bold' }, m.name));
+        mg.appendChild(svgEl('text', { x: 14, y: 102, fill: m.c1, 'font-size': '9', 'font-family': 'JetBrains Mono' }, `${m.dir} • 31mm ${propBladeCount}-Blade • ${m.wires}`));
+      });
+    }
+
+    // --- HANDHELD CONTROLLER & TP4056 CHARGER SVG ---
+    function renderControllerCircuit(wires, comps) {
+      const realistic = currentRenderMode === 'realistic';
+
+      // WIRES
+      // Battery (+) -> SPDT Switch -> XIAO BAT+
+      addWire(wires, 'M 270 155 L 365 155', '#f43f5e', 'VBAT', 3.2);
+      addWire(wires, 'M 495 155 C 535 155, 535 205, 575 205', '#f43f5e', 'VBAT', 3.2);
+      // Battery (-) -> XIAO GND
+      addWire(wires, 'M 270 185 C 400 185, 450 255, 575 255', '#94a3b8', 'GND', 3.0);
+
+      // XIAO 3V3 & GND -> Left & Right KY-023 Joysticks
+      addWire(wires, 'M 575 230 C 460 230, 420 355, 310 355', '#fbbf24', '3V3', 2.6);
+      addWire(wires, 'M 575 255 C 450 255, 410 380, 310 380', '#94a3b8', 'GND', 2.6);
+
+      addWire(wires, 'M 815 230 C 900 230, 920 355, 970 355', '#fbbf24', '3V3', 2.6);
+      addWire(wires, 'M 815 255 C 890 255, 910 380, 970 380', '#94a3b8', 'GND', 2.6);
+
+      // Left Joystick Signals (A0, A1, D4)
+      addWire(wires, 'M 310 405 C 430 405, 460 285, 575 285', '#22d3ee', 'PWM', 2.6);
+      addWire(wires, 'M 310 430 C 440 430, 470 310, 575 310', '#38bdf8', 'PWM', 2.6);
+      addWire(wires, 'M 310 455 C 450 455, 480 335, 575 335', '#34d399', 'PWM', 2.6);
+
+      // Right Joystick Signals (A2, A3, D5)
+      addWire(wires, 'M 970 405 C 890 405, 870 285, 815 285', '#c084fc', 'I2C', 2.6);
+      addWire(wires, 'M 970 430 C 880 430, 860 310, 815 310', '#e879f9', 'I2C', 2.6);
+      addWire(wires, 'M 970 455 C 870 455, 850 335, 815 335', '#f59e0b', 'I2C', 2.6);
+
+      // TP4056 Charger Wires (Bottom Standalone Bench Circuit)
+      addWire(wires, 'M 550 615 L 720 615', '#f43f5e', 'VBAT', 3.2);
+      addWire(wires, 'M 550 645 L 720 645', '#94a3b8', 'GND', 3.2);
+
+      // 1. Controller Battery
+      const batG = createGroup(comps, 'ctrl_battery', 50, 110);
+      batG.appendChild(svgEl('rect', { x: 0, y: 0, width: 220, height: 105, rx: 12, fill: '#161920', stroke: '#2a303c', 'stroke-width': 1.5 }));
+      if (realistic) {
+        batG.appendChild(svgEl('rect', { x: 16, y: 26, width: 140, height: 42, rx: 5, fill: '#f8fafc' }));
+        batG.appendChild(svgEl('rect', { x: 16, y: 26, width: 42, height: 42, rx: 4, fill: '#dc2626' }));
+        batG.appendChild(svgEl('text', { x: 37, y: 51, 'text-anchor': 'middle', fill: '#fff', 'font-size': '9.5', 'font-weight': 'bold' }, 'TATTU'));
+        batG.appendChild(svgEl('text', { x: 106, y: 50, 'text-anchor': 'middle', fill: '#0f172a', 'font-size': '9', 'font-weight': 'bold', 'font-family': 'JetBrains Mono' }, '300mAh 1S'));
+      } else {
+        batG.appendChild(svgEl('text', { x: 16, y: 32, fill: '#f8fafc', 'font-size': '12', 'font-weight': 'bold' }, 'Tattu 1S LiHV Pack'));
+      }
+      batG.appendChild(svgEl('circle', { cx: 220, cy: 45, r: 4.5, fill: '#f43f5e' }));
+      batG.appendChild(svgEl('circle', { cx: 220, cy: 75, r: 4.5, fill: '#94a3b8' }));
+      batG.appendChild(svgEl('text', { x: 16, y: 92, fill: '#94a3b8', 'font-size': '9', 'font-family': 'JetBrains Mono' }, 'Shared 3.8V Pack (No BMS)'));
+
+      // 2. SPDT Mini Slide Switch
+      const swG = createGroup(comps, 'ctrl_battery', 365, 115);
+      swG.appendChild(svgEl('rect', { x: 0, y: 0, width: 130, height: 85, rx: 12, fill: '#161920', stroke: '#2a303c', 'stroke-width': 1.5 }));
+      if (realistic) {
+        swG.appendChild(svgEl('rect', { x: 35, y: 26, width: 60, height: 24, rx: 3, fill: '#cbd5e1', stroke: '#64748b', 'stroke-width': 1 }));
+        swG.appendChild(svgEl('rect', { x: 44, y: 16, width: 18, height: 12, rx: 2, fill: '#0f172a' }));
+      }
+      swG.appendChild(svgEl('circle', { cx: 0, cy: 40, r: 4, fill: '#f43f5e' }));
+      swG.appendChild(svgEl('circle', { cx: 130, cy: 40, r: 4, fill: '#f43f5e' }));
+      swG.appendChild(svgEl('text', { x: 65, y: 72, 'text-anchor': 'middle', fill: '#e2e8f0', 'font-size': '9.5', 'font-weight': 'bold' }, 'SPDT Cutoff Switch'));
+
+      // 3. Controller XIAO ESP32-C6
+      const xiaoG = createGroup(comps, 'ctrl_xiao', 575, 165);
+      xiaoG.appendChild(svgEl('rect', { x: 0, y: 0, width: 240, height: 210, rx: 14, fill: '#161920', stroke: '#38bdf8', 'stroke-width': 1.6 }));
+      if (realistic) {
+        xiaoG.appendChild(svgEl('rect', { x: 64, y: 20, width: 112, height: 148, rx: 6, fill: '#111827', stroke: '#374151', 'stroke-width': 1.2 }));
+        xiaoG.appendChild(svgEl('rect', { x: 96, y: 10, width: 48, height: 28, rx: 4, fill: 'url(#metalShield)' }));
+        xiaoG.appendChild(svgEl('rect', { x: 78, y: 48, width: 84, height: 82, rx: 3, fill: 'url(#metalShield)' }));
+        xiaoG.appendChild(svgEl('text', { x: 120, y: 92, 'text-anchor': 'middle', fill: '#0f172a', 'font-size': '8.5', 'font-weight': 'bold', 'font-family': 'JetBrains Mono' }, 'XIAO-ESP32-C6'));
+        xiaoG.appendChild(svgEl('rect', { x: 128, y: 146, width: 32, height: 12, rx: 2, fill: '#f5f5f4' }));
+      } else {
+        xiaoG.appendChild(svgEl('text', { x: 120, y: 34, 'text-anchor': 'middle', fill: '#f8fafc', 'font-size': '13', 'font-weight': 'bold' }, 'Controller XIAO ESP32-C6'));
+      }
+      const cLeft = [
+        { y: 40, l: 'BAT+', c: '#f43f5e' },
+        { y: 65, l: '3V3', c: '#fbbf24' },
+        { y: 90, l: 'GND', c: '#94a3b8' },
+        { y: 120, l: 'A0 (Thr)', c: '#22d3ee' },
+        { y: 145, l: 'A1 (Yaw)', c: '#38bdf8' },
+        { y: 170, l: 'D4 (SW1)', c: '#34d399' }
+      ];
+      cLeft.forEach(p => {
+        xiaoG.appendChild(svgEl('circle', { cx: 0, cy: p.y, r: 4, fill: p.c }));
+        xiaoG.appendChild(svgEl('text', { x: 10, y: p.y + 3, fill: '#e2e8f0', 'font-size': '8.5', 'font-family': 'JetBrains Mono' }, p.l));
+      });
+      const cRight = [
+        { y: 65, l: '3V3', c: '#fbbf24' },
+        { y: 90, l: 'GND', c: '#94a3b8' },
+        { y: 120, l: 'A2 (Pitch)', c: '#c084fc' },
+        { y: 145, l: 'A3 (Roll)', c: '#e879f9' },
+        { y: 170, l: 'D5 (SW2)', c: '#f59e0b' }
+      ];
+      cRight.forEach(p => {
+        xiaoG.appendChild(svgEl('circle', { cx: 240, cy: p.y, r: 4, fill: p.c }));
+        xiaoG.appendChild(svgEl('text', { x: 230, y: p.y + 3, 'text-anchor': 'end', fill: '#e2e8f0', 'font-size': '8.5', 'font-family': 'JetBrains Mono' }, p.l));
+      });
+      xiaoG.appendChild(svgEl('text', { x: 120, y: 198, 'text-anchor': 'middle', fill: '#34d399', 'font-size': '8.5', 'font-family': 'JetBrains Mono' }, '50 Hz TX • 8.5 dBm'));
+
+      // 4. Left & Right KY-023 Joysticks
+      function buildStick(xPos, side, title, p1, p2, p3, c1, c2, c3) {
+        const g = createGroup(comps, 'ctrl_sticks', xPos, 320);
+        g.appendChild(svgEl('rect', { x: 0, y: 0, width: 260, height: 165, rx: 14, fill: '#161920', stroke: '#2a303c', 'stroke-width': 1.5 }));
+        const artX = side === 'left' ? 30 : 120;
+        if (realistic) {
+          g.appendChild(svgEl('rect', { x: artX, y: 26, width: 100, height: 100, rx: 8, fill: '#0f172a', stroke: '#334155' }));
+          g.appendChild(svgEl('rect', { x: artX + 16, y: 42, width: 68, height: 68, rx: 6, fill: '#94a3b8', stroke: '#cbd5e1' }));
+          g.appendChild(svgEl('circle', { cx: artX + 50, cy: 76, r: 24, fill: '#1e293b', stroke: '#475569', 'stroke-width': 2 }));
+          g.appendChild(svgEl('circle', { cx: artX + 50, cy: 76, r: 14, fill: '#090d16' }));
+        }
+        const pinX = side === 'left' ? 260 : 0;
+        const txtX = side === 'left' ? 248 : 12;
+        const anchor = side === 'left' ? 'end' : 'start';
+        const rows = [
+          { y: 35, l: 'VCC (3V3)', c: '#fbbf24' },
+          { y: 60, l: 'GND', c: '#94a3b8' },
+          { y: 85, l: p1, c: c1 },
+          { y: 110, l: p2, c: c2 },
+          { y: 135, l: p3, c: c3 }
+        ];
+        rows.forEach(r => {
+          g.appendChild(svgEl('circle', { cx: pinX, cy: r.y, r: 4, fill: r.c }));
+          g.appendChild(svgEl('text', { x: txtX, y: r.y + 3, 'text-anchor': anchor, fill: '#e2e8f0', 'font-size': '8.5', 'font-family': 'JetBrains Mono' }, r.l));
+        });
+        g.appendChild(svgEl('text', { x: 130, y: 154, 'text-anchor': 'middle', fill: '#f8fafc', 'font-size': '10.5', 'font-weight': 'bold' }, title));
+      }
+
+      buildStick(50, 'left', 'Left KY-023 (Throttle / Yaw)', 'VRy → A0', 'VRx → A1', 'SW → D4', '#22d3ee', '#38bdf8', '#34d399');
+      buildStick(970, 'right', 'Right KY-023 (Pitch / Roll)', 'VRy → A2', 'VRx → A3', 'SW → D5', '#c084fc', '#e879f9', '#f59e0b');
+
+      // 5. Standalone TP4056 USB-C Charger + BT2.0 Male Plug
+      const chgG = createGroup(comps, 'tp4056', 290, 565);
+      chgG.appendChild(svgEl('rect', { x: 0, y: 0, width: 260, height: 115, rx: 12, fill: '#161920', stroke: '#2a303c', 'stroke-width': 1.5 }));
+      if (realistic) {
+        chgG.appendChild(svgEl('rect', { x: 24, y: 26, width: 150, height: 64, rx: 4, fill: '#1d4ed8', stroke: '#3b82f6' }));
+        chgG.appendChild(svgEl('rect', { x: 12, y: 42, width: 24, height: 32, rx: 3, fill: 'url(#metalShield)' }));
+        chgG.appendChild(svgEl('rect', { x: 75, y: 44, width: 32, height: 26, rx: 2, fill: '#18181b' }));
+        chgG.appendChild(svgEl('text', { x: 91, y: 60, 'text-anchor': 'middle', fill: '#cbd5e1', 'font-size': '7.5', 'font-family': 'JetBrains Mono' }, 'TP4056'));
+      }
+      chgG.appendChild(svgEl('circle', { cx: 260, cy: 50, r: 4.5, fill: '#f43f5e' }));
+      chgG.appendChild(svgEl('text', { x: 248, y: 53, 'text-anchor': 'end', fill: '#fda4af', 'font-size': '9', 'font-family': 'JetBrains Mono' }, 'B+'));
+      chgG.appendChild(svgEl('circle', { cx: 260, cy: 80, r: 4.5, fill: '#94a3b8' }));
+      chgG.appendChild(svgEl('text', { x: 248, y: 83, 'text-anchor': 'end', fill: '#cbd5e1', 'font-size': '9', 'font-family': 'JetBrains Mono' }, 'B-'));
+      chgG.appendChild(svgEl('text', { x: 130, y: 106, 'text-anchor': 'middle', fill: '#34d399', 'font-size': '9', 'font-weight': 'bold' }, 'Standalone USB-C 1S Charger (OUT+/OUT- NC)'));
+
+      const plugG = createGroup(comps, 'tp4056', 720, 575);
+      plugG.appendChild(svgEl('rect', { x: 0, y: 0, width: 220, height: 95, rx: 12, fill: '#161920', stroke: '#2a303c', 'stroke-width': 1.5 }));
+      plugG.appendChild(svgEl('rect', { x: 35, y: 24, width: 54, height: 42, rx: 6, fill: '#2563eb', stroke: '#60a5fa' }));
+      plugG.appendChild(svgEl('text', { x: 62, y: 49, 'text-anchor': 'middle', fill: '#fff', 'font-size': '9.5', 'font-weight': 'bold', 'font-family': 'JetBrains Mono' }, 'BT2.0'));
+      plugG.appendChild(svgEl('circle', { cx: 0, cy: 40, r: 4.5, fill: '#f43f5e' }));
+      plugG.appendChild(svgEl('circle', { cx: 0, cy: 70, r: 4.5, fill: '#94a3b8' }));
+      plugG.appendChild(svgEl('text', { x: 104, y: 44, fill: '#f8fafc', 'font-size': '10.5', 'font-weight': 'bold' }, 'Male Charge Plug'));
+      plugG.appendChild(svgEl('text', { x: 104, y: 62, fill: '#94a3b8', 'font-size': '9', 'font-family': 'JetBrains Mono' }, 'Connects to Tattu 1S'));
+    }
+
+    // =========================================================================
+    // 3. NET HIGHLIGHTING & INSPECTOR DRAWER
+    // =========================================================================
+    function highlightNetTemp(net) {
+      document.querySelectorAll('.wire-path').forEach(w => {
+        if (w.getAttribute('data-net') === net) {
+          w.classList.add('wire-active');
+          w.classList.remove('wire-dimmed');
+        } else {
+          w.classList.add('wire-dimmed');
+          w.classList.remove('wire-active');
+        }
+      });
+    }
+
+    function applyNetHighlighting() {
+      const wires = document.querySelectorAll('.wire-path');
+      wires.forEach(w => {
+        w.classList.remove('wire-active', 'wire-dimmed');
+        if (activeNetFilter) {
+          if (w.getAttribute('data-net') === activeNetFilter) {
+            w.classList.add('wire-active');
+          } else {
+            w.classList.add('wire-dimmed');
+          }
+        }
+      });
+    }
+
+    function filterNet(net) {
+      activeNetFilter = net;
+      selectedEntity = { type: 'net', id: net };
+      applyNetHighlighting();
+      renderInspector();
+    }
+
+    function clearNetFilter() {
+      activeNetFilter = null;
+      applyNetHighlighting();
+    }
+
+    function renderInspector() {
+      const container = document.getElementById('inspectorContent');
+      const data = selectedEntity.type === 'net'
+        ? NET_INFO[selectedEntity.id]
+        : INSPECTOR_DATA[selectedEntity.id];
+
+      if (!data) return;
+
+      const badgeMap = {
+        rose: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+        sky: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+        amber: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        purple: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+        cyan: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
+        emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        slate: 'bg-slate-500/15 text-slate-300 border-slate-500/30'
+      };
+
+      const pinsHtml = data.pins.map(p => `
+        <div class="p-2.5 rounded-xl bg-canvas border border-borderSubtle flex items-start justify-between gap-2.5">
+          <div class="flex items-start gap-2">
+            <span class="w-2.5 h-2.5 rounded-full mt-1 shrink-0" style="background:${p.color}"></span>
+            <div>
+              <div class="text-xs font-mono font-semibold text-white">${p.pin} <span class="text-slate-500">→</span> <span class="text-sky-300">${p.target}</span></div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${p.note}</div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      const tipsHtml = data.tips.map(t => `
+        <li class="flex items-start gap-2 text-xs text-slate-300">
+          <span class="text-emerald-400 font-bold mt-0.5">•</span>
+          <span>${t}</span>
+        </li>
+      `).join('');
+
+      container.innerHTML = `
+        <div class="space-y-4">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2.5 py-0.5 text-[10px] font-mono font-semibold rounded-full border ${badgeMap[data.badgeColor] || badgeMap.sky}">
+                ${data.badge}
+              </span>
+              ${activeNetFilter ? `<button onclick="clearNetFilter()" class="text-[11px] text-sky-400 hover:underline">Clear Wire Filter</button>` : ''}
+            </div>
+            <h2 class="text-base sm:text-lg font-bold text-white mt-2">${data.title}</h2>
+            <p class="text-xs font-mono text-slate-400 mt-0.5">${data.subtitle}</p>
+          </div>
+
+          <p class="text-xs sm:text-[13px] leading-relaxed text-slate-300 bg-card/80 p-3 rounded-xl border border-borderSubtle">
+            ${data.summary}
+          </p>
+
+          <div>
+            <h3 class="text-xs font-mono uppercase tracking-wider text-slate-400 mb-2">Pin-to-Pin Netlist</h3>
+            <div class="space-y-2">
+              ${pinsHtml}
+            </div>
+          </div>
+
+          <div class="bg-emerald-950/25 border border-emerald-500/25 rounded-xl p-3">
+            <h3 class="text-xs font-mono uppercase tracking-wider text-emerald-300 mb-1.5">Assembly & CAD Notes</h3>
+            <ul class="space-y-1.5">
+              ${tipsHtml}
+            </ul>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 4. PAN & ZOOM INTERACTION ON SCHEMATIC CANVAS
+    // =========================================================================
+    const viewport = document.getElementById('canvasViewport');
+    const panZoomGroup = document.getElementById('panZoomGroup');
+
+    function updateTransform() {
+      panZoomGroup.setAttribute('transform', `translate(${panX}, ${panY}) scale(${zoomScale})`);
+      document.getElementById('zoomLevelLabel').textContent = `${Math.round(zoomScale * 100)}%`;
+    }
+
+    function adjustZoom(delta) {
+      zoomScale = Math.min(2.2, Math.max(0.55, +(zoomScale + delta).toFixed(2)));
+      updateTransform();
+    }
+
+    function resetCanvasView() {
+      zoomScale = 1;
+      panX = 0;
+      panY = 0;
+      activeNetFilter = null;
+      applyNetHighlighting();
+      updateTransform();
+    }
+
+    viewport.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.comp-node') || e.target.closest('.wire-path')) return;
+      isPanning = true;
+      startPanX = e.clientX - panX;
+      startPanY = e.clientY - panY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isPanning) return;
+      panX = e.clientX - startPanX;
+      panY = e.clientY - startPanY;
+      updateTransform();
+    });
+
+    window.addEventListener('mouseup', () => {
+      isPanning = false;
+    });
+
+    viewport.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.08 : -0.08;
+      adjustZoom(delta);
+    }, { passive: false });
+
+    function setCircuit(circuit) {
+      currentCircuit = circuit;
+      activeNetFilter = null;
+      selectedEntity = { type: 'comp', id: circuit === 'drone' ? 'xiao_drone' : 'ctrl_xiao' };
+
+      document.getElementById('btn-circuit-drone').className = circuit === 'drone'
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-500 text-slate-950 shadow'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white';
+      document.getElementById('btn-circuit-controller').className = circuit === 'controller'
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-500 text-slate-950 shadow'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white';
+      document.getElementById('propControlsGroup').style.display = circuit === 'drone' ? 'inline-flex' : 'none';
+
+      renderSchematic();
+      renderInspector();
+    }
+
+    function setRenderMode(mode) {
+      currentRenderMode = mode;
+      document.getElementById('btn-mode-realistic').className = mode === 'realistic'
+        ? 'px-3 py-1.5 rounded-lg text-xs font-medium transition bg-card text-white border border-borderSubtle'
+        : 'px-3 py-1.5 rounded-lg text-xs font-medium transition text-slate-400 hover:text-white';
+      document.getElementById('btn-mode-diagram').className = mode === 'diagram'
+        ? 'px-3 py-1.5 rounded-lg text-xs font-medium transition bg-card text-white border border-borderSubtle'
+        : 'px-3 py-1.5 rounded-lg text-xs font-medium transition text-slate-400 hover:text-white';
+      renderSchematic();
+    }
+
+    function setPropBlades(count) {
+      propBladeCount = count;
+      document.getElementById('btn-blades-3').className = count === 3
+        ? 'px-2.5 py-1.5 rounded-lg text-xs font-mono font-medium transition bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+        : 'px-2.5 py-1.5 rounded-lg text-xs font-mono font-medium transition text-slate-400 hover:text-white';
+      document.getElementById('btn-blades-4').className = count === 4
+        ? 'px-2.5 py-1.5 rounded-lg text-xs font-mono font-medium transition bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+        : 'px-2.5 py-1.5 rounded-lg text-xs font-mono font-medium transition text-slate-400 hover:text-white';
+      renderSchematic();
+    }
+
+    function togglePropSpin() {
+      isPropSpinning = !isPropSpinning;
+      const btn = document.getElementById('btn-prop-spin');
+      btn.textContent = isPropSpinning ? 'Spin: ON' : 'Spin: OFF';
+      btn.className = isPropSpinning
+        ? 'px-2.5 py-1.5 rounded-lg text-xs font-mono font-medium transition text-sky-300 hover:bg-card border-l border-borderSubtle ml-0.5'
+        : 'px-2.5 py-1.5 rounded-lg text-xs font-mono font-medium transition text-slate-400 hover:bg-card border-l border-borderSubtle ml-0.5';
+      renderSchematic();
+    }
+
+    // =========================================================================
+    // 5. TAB 2: CONFIRMED PARTS & BOM CARDS
+    // =========================================================================
+    const BOM_ITEMS = [
+      { qty: '2×', name: 'Seeed Studio XIAO ESP32-C6', spec: '21.0 × 17.8 × 1.2 mm • Onboard Ceramic Antenna', role: 'Drone FC + Controller TX', note: 'No external U.FL antenna needed; keep bottom-right ceramic block clear of metal.' },
+      { qty: '2×', name: 'DRV8833 Motor Drivers (Unsoldered)', spec: '18.5 × 16.0 × 1.6 mm • Bare Through-Holes', role: '4-Channel Brushed H-Bridge', note: 'Leave pin headers in bag; solder 30 AWG wires flush & mount on 1.2 mm bottom ledges.' },
+      { qty: '1×', name: 'GY-521 MPU6050 IMU Module', spec: '16.0 × 20.0 × 1.6 mm • I2C Address 0x68', role: '6-DOF Gyro + Accelerometer', note: 'Mount on single-sided foam tape (adhesive down on 1.5 mm ledge) or Blu-Tack dots.' },
+      { qty: '4×', name: '720 Coreless Brushed Motors', spec: '7.0 × 20.0 mm • 1.5 mm Steel Shaft', role: 'Quad-X Propulsion (2 CW / 2 CCW)', note: 'Press into 7.1 mm friction cups; route leads through 2.0 mm inboard arm channels.' },
+      { qty: '2 sets', name: '31mm Micro Propellers (1.5mm Shaft)', spec: '3-Blade & 4-Blade Sets • CW & CCW', role: '31 mm Rotors', note: 'Start flight testing with 3-blade props for better efficiency and cooler 720 motors.' },
+      { qty: '1×', name: '100µF 10V Electrolytic Capacitor', spec: '5 × 7 mm Radial • Across VBAT & GND', role: 'Bulk Voltage Sag Filter', note: 'Only capacitor required; tucked horizontally between the two DRV8833 boards.' },
+      { qty: '2+ packs', name: 'Tattu 300mAh 1S 75C 3.8V LiHV', spec: '68 × 12 × 6.5 mm • BT2.0 Connector', role: 'Drone & Controller Battery', note: 'Snaps into bottom 12.1 mm C-clip cradle; disconnect after flight (no internal BMS).' },
+      { qty: '2×', name: 'PS2 / KY-023 Dual-Axis Joysticks', spec: 'Dual 10kΩ Pots + Tactile Push Switch', role: 'Mode-2 Gimbal Controls', note: 'Power strictly from 3V3 rail; hold both stick buttons (D4+D5) 1.0s to arm.' },
+      { qty: '1×', name: 'TP4056 USB-C Charger + SPDT Switch', spec: 'Standalone 1S Charger + 3-Pin Cutoff', role: 'Charging & Controller Power', note: 'Solder BT2.0 male plug to TP4056 B+/B-; leave OUT+/OUT- unconnected.' }
+    ];
+
+    function renderBomCards() {
+      const grid = document.getElementById('bomCardsGrid');
+      grid.innerHTML = BOM_ITEMS.map(item => `
+        <div class="bg-panel border border-borderSubtle rounded-2xl p-4 flex flex-col justify-between hover:border-sky-500/40 transition">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-xs font-bold">${item.qty} ON HAND</span>
+              <span class="text-[11px] font-mono text-slate-400">${item.role}</span>
+            </div>
+            <h3 class="text-sm sm:text-base font-bold text-white">${item.name}</h3>
+            <p class="text-xs font-mono text-sky-300 mt-0.5">${item.spec}</p>
+            <p class="text-xs text-slate-300 mt-2.5 leading-relaxed">${item.note}</p>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 6. TAB 3: ARDUINO SKETCHES (XIAO ESP32-C6)
+    // =========================================================================
+    const SKETCHES = {
+      mac: {
+        title: 'step1_read_drone_mac.ino',
+        tag: 'Drone XIAO ESP32-C6',
+        desc: 'Flash this first to the Drone XIAO ESP32-C6 (Select Board: "XIAO_ESP32C6") and open Serial Monitor at 115200 baud to copy its 6-byte MAC address.',
+        code: `#include <WiFi.h>
+#include <esp_wifi.h>
+
+void setup() {
+  Serial.begin(115200);
+  while (!Serial && millis() < 3000);
+
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect();
+
+  uint8_t mac[6];
+  esp_err_t err = esp_wifi_get_mac(WIFI_IF_STA, mac);
+
+  Serial.println("\\n==========================================");
+  Serial.println("     XIAO ESP32-C6 MAC ADDRESS READER     ");
+  Serial.println("==========================================");
+
+  if (err == ESP_OK) {
+    Serial.printf("Drone Board MAC Address: {0x%02X, 0x%02X, 0x%02X, 0x%02X, 0x%02X, 0x%02X}\\n\\n",
+                  mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    Serial.println("Paste this exact array into 'droneMacAddress' in controller_transmitter.ino");
+  } else {
+    Serial.println("Failed to read MAC address from ESP32-C6.");
+  }
+}
+
+void loop() {
+  delay(3000);
+}`
+      },
+      tx: {
+        title: 'controller_transmitter.ino',
+        tag: 'Controller XIAO ESP32-C6',
+        desc: '50 Hz ESP-NOW dual-joystick transmitter with kid-safe 8.5 dBm RF limit and 1.0s two-stick button arming (D4 + D5).',
+        code: `#include <WiFi.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
+
+// Controller XIAO ESP32-C6 Pin Assignments
+const int PIN_THROTTLE = A0;  // Left Stick VRy
+const int PIN_YAW      = A1;  // Left Stick VRx
+const int PIN_PITCH    = A2;  // Right Stick VRy
+const int PIN_ROLL     = A3;  // Right Stick VRx
+const int PIN_SW_ARM1  = D4;  // Left Stick Click
+const int PIN_SW_ARM2  = D5;  // Right Stick Click
+
+// REPLACE WITH YOUR DRONE'S MAC ADDRESS FROM STEP 1
+uint8_t droneMacAddress[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+typedef struct __attribute__((packed)) {
+  uint16_t throttle;  // 0 - 1000
+  int16_t  roll;      // -500 to +500
+  int16_t  pitch;     // -500 to +500
+  int16_t  yaw;       // -500 to +500
+  uint8_t  armed;     // 1 = Armed, 0 = Disarmed
+  uint32_t packetSeq;
+} DroneControlPacket;
+
+DroneControlPacket txData;
+esp_now_peer_info_t peerInfo;
+
+bool systemArmed = false;
+unsigned long lastArmPressTime = 0;
+uint32_t frameCounter = 0;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_SW_ARM1, INPUT_PULLUP);
+  pinMode(PIN_SW_ARM2, INPUT_PULLUP);
+  analogReadResolution(12);
+
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect();
+  WiFi.setTxPower(WIFI_POWER_8_5dBm); // Indoor/backyard RF limit
+
+  if (esp_now_init() != ESP_OK) {
+    Serial.println("[ERROR] ESP-NOW Init Failed!");
+    return;
+  }
+
+  memcpy(peerInfo.peer_addr, droneMacAddress, 6);
+  peerInfo.channel = 0;
+  peerInfo.encrypt = false;
+  esp_now_add_peer(&peerInfo);
+  Serial.println("[READY] XIAO ESP32-C6 Transmitter Online.");
+}
+
+void loop() {
+  int rawThr   = analogRead(PIN_THROTTLE);
+  int rawYaw   = analogRead(PIN_YAW);
+  int rawPitch = analogRead(PIN_PITCH);
+  int rawRoll  = analogRead(PIN_ROLL);
+
+  bool btn1 = (digitalRead(PIN_SW_ARM1) == LOW);
+  bool btn2 = (digitalRead(PIN_SW_ARM2) == LOW);
+
+  // Hold both joystick switches for 1.0s while throttle is low to toggle Arm
+  if (btn1 && btn2 && rawThr < 400) {
+    if (lastArmPressTime == 0) lastArmPressTime = millis();
+    else if (millis() - lastArmPressTime > 1000) {
+      systemArmed = !systemArmed;
+      lastArmPressTime = 0;
+      Serial.printf("[STATE CHANGE] ARMED = %s\\n", systemArmed ? "TRUE" : "FALSE");
+      delay(300);
+    }
+  } else {
+    lastArmPressTime = 0;
+  }
+
+  txData.throttle  = (uint16_t)map(constrain(rawThr, 150, 3950), 150, 3950, 0, 1000);
+  txData.yaw       = (int16_t)map(constrain(rawYaw, 150, 3950), 150, 3950, -500, 500);
+  txData.pitch     = (int16_t)map(constrain(rawPitch, 150, 3950), 150, 3950, -500, 500);
+  txData.roll      = (int16_t)map(constrain(rawRoll, 150, 3950), 150, 3950, -500, 500);
+  txData.armed     = systemArmed ? 1 : 0;
+  txData.packetSeq = frameCounter++;
+
+  esp_now_send(droneMacAddress, (uint8_t *)&txData, sizeof(txData));
+
+  if (frameCounter % 50 == 0) {
+    Serial.printf("Frame: %5u | T: %4u | R: %4d | P: %4d | Y: %4d | Arm: %u\\n",
+                  txData.packetSeq, txData.throttle, txData.roll, txData.pitch, txData.yaw, txData.armed);
+  }
+  delay(20); // 50 Hz
+}`
+      },
+      fc: {
+        title: 'drone_flight_controller.ino',
+        tag: 'Drone XIAO ESP32-C6',
+        desc: '250 Hz self-leveling PID controller with MPU6050 DLPF vibration filtering, 20 kHz LEDC brushed PWM, <500 ms failsafe, and BENCH_TEST_NO_PROPS safety cap.',
+        code: `#include <WiFi.h>
+#include <esp_now.h>
+#include <Wire.h>
+
+// =========================================================
+// SAFETY BENCH SWITCH (Set to false ONLY when flying)
+// =========================================================
+const bool BENCH_TEST_NO_PROPS = true;
+
+// Drone XIAO ESP32-C6 Pin Definitions
+const int PIN_M1_PWM  = D0; // Front-Right (DRV1 AIN1) - CCW
+const int PIN_M2_PWM  = D1; // Rear-Right  (DRV1 BIN1) - CW
+const int PIN_M3_PWM  = D2; // Rear-Left   (DRV2 AIN1) - CCW
+const int PIN_M4_PWM  = D3; // Front-Left  (DRV2 BIN1) - CW
+const int PIN_I2C_SDA = D4;
+const int PIN_I2C_SCL = D5;
+
+// Set to -1.0f if GY-521 MPU6050 is mounted upside-down
+#define INVERT_Y 1.0f
+#define INVERT_Z 1.0f
+
+const uint8_t MPU6050_ADDR         = 0x68;
+const uint8_t MPU6050_PWR_MGMT_1   = 0x6B;
+const uint8_t MPU6050_CONFIG       = 0x1A; // Digital Low-Pass Filter
+const uint8_t MPU6050_GYRO_CONFIG  = 0x1B;
+const uint8_t MPU6050_ACCEL_CONFIG = 0x1C;
+const uint8_t MPU6050_ACCEL_XOUT_H = 0x3B;
+
+typedef struct __attribute__((packed)) {
+  uint16_t throttle;
+  int16_t  roll;
+  int16_t  pitch;
+  int16_t  yaw;
+  uint8_t  armed;
+  uint32_t packetSeq;
+} DroneControlPacket;
+
+volatile DroneControlPacket rxData;
+volatile unsigned long lastPacketTime = 0;
+
+float gyroPitchRate = 0, gyroRollRate = 0, gyroYawRate = 0;
+float gyroPitchBias = 0, gyroRollBias = 0, gyroYawBias = 0;
+float anglePitch = 0, angleRoll = 0;
+unsigned long lastLoopMicro = 0;
+
+// Kid-friendly gentle angle & rate PID gains
+float kp_angle = 3.2f;
+float kp_rate  = 1.1f;
+float ki_rate  = 0.05f;
+float kd_rate  = 0.12f;
+float errIntegralPitch = 0, errIntegralRoll = 0;
+float lastPitchRateErr = 0, lastRollRateErr = 0;
+
+void onDataReceived(const esp_now_recv_info *info, const uint8_t *incomingData, int len) {
+  if (len == sizeof(DroneControlPacket)) {
+    memcpy((void*)&rxData, incomingData, sizeof(DroneControlPacket));
+    lastPacketTime = millis();
+  }
+}
+
+void writeMPU6050(uint8_t reg, uint8_t val) {
+  Wire.beginTransmission(MPU6050_ADDR);
+  Wire.write(reg);
+  Wire.write(val);
+  Wire.endTransmission();
+}
+
+void stopAllMotors() {
+  ledcWrite(PIN_M1_PWM, 0);
+  ledcWrite(PIN_M2_PWM, 0);
+  ledcWrite(PIN_M3_PWM, 0);
+  ledcWrite(PIN_M4_PWM, 0);
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  // 20 kHz PWM, 10-bit resolution (0..1023)
+  ledcAttach(PIN_M1_PWM, 20000, 10);
+  ledcAttach(PIN_M2_PWM, 20000, 10);
+  ledcAttach(PIN_M3_PWM, 20000, 10);
+  ledcAttach(PIN_M4_PWM, 20000, 10);
+  stopAllMotors();
+
+  Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
+  delay(100);
+
+  writeMPU6050(MPU6050_PWR_MGMT_1, 0x00);
+  delay(20);
+  writeMPU6050(MPU6050_CONFIG, 0x03);       // ~42Hz hardware DLPF to reject 720 motor vibration
+  writeMPU6050(MPU6050_GYRO_CONFIG, 0x08);  // +/- 500 deg/s
+  writeMPU6050(MPU6050_ACCEL_CONFIG, 0x08); // +/- 4g
+
+  Serial.println("[CALIBRATION] Keep drone flat and still...");
+  for (int i = 0; i < 500; i++) {
+    Wire.beginTransmission(MPU6050_ADDR);
+    Wire.write(0x43);
+    Wire.endTransmission(false);
+    Wire.requestFrom((int)MPU6050_ADDR, 6, true);
+    if (Wire.available() >= 6) {
+      gyroRollBias  += (int16_t)(Wire.read() << 8 | Wire.read()) / 65.5f;
+      gyroPitchBias += (int16_t)(Wire.read() << 8 | Wire.read()) / 65.5f;
+      gyroYawBias   += (int16_t)(Wire.read() << 8 | Wire.read()) / 65.5f;
+    }
+    delay(4);
+  }
+  gyroRollBias  /= 500.0f;
+  gyroPitchBias /= 500.0f;
+  gyroYawBias   /= 500.0f;
+  Serial.println("[CALIBRATION] Complete.");
+
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect();
+  if (esp_now_init() != ESP_OK) {
+    Serial.println("[ERROR] ESP-NOW Init Failed!");
+    return;
+  }
+  esp_now_register_recv_cb(onDataReceived);
+  lastLoopMicro = micros();
+}
+
+void loop() {
+  unsigned long nowMicro = micros();
+  float dt = (nowMicro - lastLoopMicro) * 0.000001f;
+  if (dt < 0.004f) return; // 250 Hz control loop
+  lastLoopMicro = nowMicro;
+
+  // 1. Failsafe Watchdog (<500ms packet loss => immediate cutoff)
+  if (millis() - lastPacketTime > 500) {
+    stopAllMotors();
+    rxData.armed = 0;
+    return;
+  }
+
+  // 2. Read MPU6050 & Complementary Filter
+  Wire.beginTransmission(MPU6050_ADDR);
+  Wire.write(MPU6050_ACCEL_XOUT_H);
+  Wire.endTransmission(false);
+  Wire.requestFrom((int)MPU6050_ADDR, 14, true);
+
+  if (Wire.available() >= 14) {
+    int16_t rawAx = (Wire.read() << 8 | Wire.read());
+    int16_t rawAy = (Wire.read() << 8 | Wire.read());
+    int16_t rawAz = (Wire.read() << 8 | Wire.read());
+    Wire.read(); Wire.read();
+    int16_t rawGx = (Wire.read() << 8 | Wire.read());
+    int16_t rawGy = (Wire.read() << 8 | Wire.read());
+    int16_t rawGz = (Wire.read() << 8 | Wire.read());
+
+    gyroRollRate  = ((rawGx / 65.5f) - gyroRollBias);
+    gyroPitchRate = (((rawGy / 65.5f) - gyroPitchBias) * INVERT_Y);
+    gyroYawRate   = (((rawGz / 65.5f) - gyroYawBias) * INVERT_Z);
+
+    float accelPitch = atan2((float)-rawAx, sqrt((float)rawAy * rawAy + (float)rawAz * rawAz)) * 57.29578f;
+    float accelRoll  = atan2((float)rawAy, (float)rawAz) * 57.29578f;
+
+    anglePitch = 0.98f * (anglePitch + gyroPitchRate * dt) + 0.02f * accelPitch;
+    angleRoll  = 0.98f * (angleRoll  + gyroRollRate  * dt) + 0.02f * accelRoll;
+  }
+
+  // 3. Disarmed / Low-Throttle Idle Cutoff
+  if (rxData.armed == 0 || rxData.throttle < 40) {
+    stopAllMotors();
+    errIntegralPitch = 0;
+    errIntegralRoll = 0;
+    return;
+  }
+
+  // Kid-friendly +/- 20 deg max tilt angle
+  float targetPitch = ((float)rxData.pitch / 500.0f) * 20.0f;
+  float targetRoll  = ((float)rxData.roll  / 500.0f) * 20.0f;
+  float targetYaw   = ((float)rxData.yaw   / 500.0f) * 160.0f;
+
+  // Pitch PID
+  float rateErrPitch = ((targetPitch - anglePitch) * kp_angle) - gyroPitchRate;
+  errIntegralPitch = constrain(errIntegralPitch + rateErrPitch * dt, -150.0f, 150.0f);
+  float dPitch = (rateErrPitch - lastPitchRateErr) / dt;
+  lastPitchRateErr = rateErrPitch;
+  float pitchCmd = (kp_rate * rateErrPitch) + (ki_rate * errIntegralPitch) + (kd_rate * dPitch);
+
+  // Roll PID
+  float rateErrRoll = ((targetRoll - angleRoll) * kp_angle) - gyroRollRate;
+  errIntegralRoll = constrain(errIntegralRoll + rateErrRoll * dt, -150.0f, 150.0f);
+  float dRoll = (rateErrRoll - lastRollRateErr) / dt;
+  lastRollRateErr = rateErrRoll;
+  float rollCmd = (kp_rate * rateErrRoll) + (ki_rate * errIntegralRoll) + (kd_rate * dRoll);
+
+  float yawCmd = (targetYaw - gyroYawRate) * 0.8f;
+
+  // Kid-friendly 70% max throttle ceiling in flight; 15% cap in bench test
+  float baseThrottle = (float)rxData.throttle * 0.72f;
+  if (BENCH_TEST_NO_PROPS) {
+    baseThrottle = constrain(baseThrottle, 0.0f, 150.0f);
+  }
+
+  int m1 = constrain((int)(baseThrottle - rollCmd + pitchCmd - yawCmd), 0, 1023); // FR CCW
+  int m2 = constrain((int)(baseThrottle - rollCmd - pitchCmd + yawCmd), 0, 1023); // RR CW
+  int m3 = constrain((int)(baseThrottle + rollCmd - pitchCmd - yawCmd), 0, 1023); // RL CCW
+  int m4 = constrain((int)(baseThrottle + rollCmd + pitchCmd + yawCmd), 0, 1023); // FL CW
+
+  ledcWrite(PIN_M1_PWM, m1);
+  ledcWrite(PIN_M2_PWM, m2);
+  ledcWrite(PIN_M3_PWM, m3);
+  ledcWrite(PIN_M4_PWM, m4);
+}`
+      }
+    };
+
+    let activeSketchKey = 'mac';
+
+    function selectSketch(key) {
+      activeSketchKey = key;
+      const s = SKETCHES[key];
+      document.getElementById('activeSketchTitle').textContent = s.title;
+      document.getElementById('activeSketchTag').textContent = s.tag;
+      document.getElementById('sketchDescriptionBar').textContent = s.desc;
+      document.getElementById('sketchCodeBlock').textContent = s.code;
+
+      ['mac', 'tx', 'fc'].forEach(k => {
+        document.getElementById(`sketch-btn-${k}`).className = k === key
+          ? 'px-3.5 py-2 rounded-xl text-xs font-mono font-semibold bg-sky-500 text-slate-950 transition'
+          : 'px-3.5 py-2 rounded-xl text-xs font-mono font-semibold bg-card text-slate-300 hover:text-white border border-borderSubtle transition';
+      });
+    }
+
+    function copyActiveSketch() {
+      const code = SKETCHES[activeSketchKey].code;
+      const tempArea = document.createElement('textarea');
+      tempArea.value = code;
+      document.body.appendChild(tempArea);
+      tempArea.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempArea);
+      showToast(`Copied ${SKETCHES[activeSketchKey].title} to clipboard!`);
+    }
+
+    // =========================================================================
+    // 7. TAB 4: INTERACTIVE MILESTONES & TEST CASES (LOCALSTORAGE PERSISTED)
+    // =========================================================================
+    const MILESTONES = [
+      {
+        id: 'm1',
+        title: 'Milestone 1: Firmware Flashing & Wireless Link Test (Zero Soldering)',
+        badge: 'PRE-SOLDER',
+        checks: [
+          { id: 'm1_1', text: 'Flashed step1_read_drone_mac.ino to Drone XIAO ESP32-C6 and copied 6-byte MAC address.', expected: 'Serial Monitor (115200 baud) prints valid {0x.., 0x..} array.' },
+          { id: 'm1_2', text: 'Flashed controller_transmitter.ino (with Drone MAC) and drone_flight_controller.ino (BENCH_TEST_NO_PROPS = true).', expected: 'Both boards compile cleanly under target "XIAO_ESP32C6".' },
+          { id: 'm1_3', text: 'Tested 50 Hz ESP-NOW packet reception at 2–3 meters distance with onboard ceramic antennas.', expected: '0% packet drop over 3 meters.' },
+          { id: 'm1_4', text: 'Unplugged Controller XIAO USB cable to verify loss-of-signal failsafe cutoff.', expected: 'Drone disarms and cuts motor outputs within < 500 ms.' }
+        ]
+      },
+      {
+        id: 'm2',
+        title: 'Milestone 2: Handheld Controller & TP4056 Charger Verification',
+        badge: 'CONTROLLER',
+        checks: [
+          { id: 'm2_1', text: 'Multimeter continuity check between Controller BAT+ and GND before battery connection.', expected: 'Infinite resistance (no short circuit).' },
+          { id: 'm2_2', text: 'Verified TP4056 B+/B- polarity on BT2.0 male charging plug (OUT+/OUT- left unconnected).', expected: 'Red (+) on B+, Black (-) on B-.' },
+          { id: 'm2_3', text: 'Swept Left (A0/A1) and Right (A2/A3) KY-023 joysticks powered strictly from 3V3.', expected: 'Smooth 0–4095 sweep; center resting values ~1900–2200.' },
+          { id: 'm2_4', text: 'Held both joystick switches (D4 + D5) for 1.0s with throttle low.', expected: 'Serial Monitor toggles ARMED = TRUE / FALSE cleanly.' }
+        ]
+      },
+      {
+        id: 'm3',
+        title: 'Milestone 3: Drone Power Bus & GY-521 MPU6050 Bench Check',
+        badge: 'DRONE BENCH',
+        checks: [
+          { id: 'm3_1', text: 'Checked 100µF 10V electrolytic polarity (+ to VBAT, white stripe - to GND) and rail isolation.', expected: '>10 kΩ across VBAT/GND; >1 kΩ across 3V3/GND; zero continuity from 3V3 to VBAT.' },
+          { id: 'm3_2', text: 'Verified common GND continuity across XIAO, MPU6050, and DRV8833 GND/AIN2/BIN2 pads.', expected: '< 1.0 Ω beep across all ground nodes.' },
+          { id: 'm3_3', text: 'Powered Drone XIAO via USB-C and verified MPU6050 I2C initialization (0x68).', expected: 'Gyro calibration completes in 2 seconds with zero I2C timeouts.' },
+          { id: 'm3_4', text: 'Tilted GY-521 forward and right by hand to confirm sign orientation.', expected: 'Pitch increases nose-up/forward; Roll increases right-wing-down (adjust INVERT_Y/Z if inverted).' }
+        ]
+      },
+      {
+        id: 'm4',
+        title: 'Milestone 4: Snap-In Frame Assembly & Props-Off Motor Spin Test',
+        badge: 'PROPS OFF',
+        checks: [
+          { id: 'm4_1', text: 'Snapped unsoldered DRV8833s (1.2 mm ledge), XIAO (1.5 mm ledge), and MPU6050 (on foam/Blu-Tack) into spine.', expected: 'All boards click securely with flush-trimmed solder joints clear of battery cover.' },
+          { id: 'm4_2', text: 'Armed at ~15% throttle (BENCH_TEST_NO_PROPS = true) and verified Quad-X motor spin directions.', expected: 'M1 (FR) & M3 (RL) = CCW; M2 (RR) & M4 (FL) = CW.' },
+          { id: 'm4_3', text: 'Tilted drone nose-down and right while armed at idle.', expected: 'Front motors (M1/M4) spool up on nose-down; right motors (M1/M2) spool up on right tilt.' },
+          { id: 'm4_4', text: 'Switched Controller SPDT power OFF while motors spinning at idle.', expected: 'All 4 motors stop completely within 500 ms.' }
+        ]
+      },
+      {
+        id: 'm5',
+        title: 'Milestone 5: 31mm Propeller Installation & First Indoor Hover',
+        badge: 'FLIGHT READY',
+        checks: [
+          { id: 'm5_1', text: 'Supported bottom metal rim of each 720 motor on a flat desk while pressing on 31mm 3-blade props.', expected: 'Prop hubs sit ~0.8 mm above motor cans without dislodging end-bells.' },
+          { id: 'm5_2', text: 'Set BENCH_TEST_NO_PROPS = false, re-flashed Drone XIAO, and weighed complete build.', expected: 'Total All-Up Weight (AUW) with Tattu 300mAh LiHV is ~32–36 g.' },
+          { id: 'm5_3', text: 'Placed drone flat on floor for 3s gyro calibration, stood back 2m, armed, and hovered at 25 cm.', expected: 'Lifts off smoothly around 50–55% throttle and self-levels when right stick is released.' },
+          { id: 'm5_4', text: 'Landed, disarmed, disconnected BT2.0 pack, and checked motor/DRV8833 temperatures.', expected: 'Components feel mildly warm (<50°C), never hot.' }
+        ]
+      }
+    ];
+
+    let checkedMilestones = JSON.parse(localStorage.getItem('quad_milestones_v1') || '{}');
+
+    function toggleMilestoneCheck(id) {
+      checkedMilestones[id] = !checkedMilestones[id];
+      localStorage.setItem('quad_milestones_v1', JSON.stringify(checkedMilestones));
+      renderMilestones();
+    }
+
+    function resetAllMilestones() {
+      checkedMilestones = {};
+      localStorage.setItem('quad_milestones_v1', JSON.stringify(checkedMilestones));
+      renderMilestones();
+      showToast('Milestone checklist reset.');
+    }
+
+    function renderMilestones() {
+      const container = document.getElementById('milestonesContainer');
+      let totalChecks = 0;
+      let passedChecks = 0;
+
+      MILESTONES.forEach(m => {
+        m.checks.forEach(c => {
+          totalChecks++;
+          if (checkedMilestones[c.id]) passedChecks++;
+        });
+      });
+
+      const pct = Math.round((passedChecks / totalChecks) * 100);
+      document.getElementById('overallProgressLabel').textContent = `${passedChecks} / ${totalChecks} Checks Passed (${pct}%)`;
+      document.getElementById('overallProgressBar').style.width = `${pct}%`;
+      document.getElementById('navMilestoneBadge').textContent = `${passedChecks}/${totalChecks}`;
+      document.getElementById('mobileProgressText').textContent = `${pct}%`;
+
+      container.innerHTML = MILESTONES.map(m => {
+        const mPassed = m.checks.filter(c => checkedMilestones[c.id]).length;
+        const mComplete = mPassed === m.checks.length;
+
+        const checksHtml = m.checks.map(c => {
+          const isChecked = !!checkedMilestones[c.id];
+          return `
+            <label onclick="toggleMilestoneCheck('${c.id}')"
+              class="flex items-start gap-3 p-3.5 rounded-xl border transition cursor-pointer ${isChecked ? 'bg-emerald-950/20 border-emerald-500/35' : 'bg-canvas/90 border-borderSubtle hover:border-slate-600'}">
+              <div class="mt-0.5 w-5 h-5 rounded-md flex items-center justify-center shrink-0 border ${isChecked ? 'bg-emerald-500 border-emerald-400 text-slate-950' : 'bg-card border-slate-600'}">
+                ${isChecked ? `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>` : ''}
+              </div>
+              <div class="flex-1">
+                <div class="text-xs sm:text-sm font-medium ${isChecked ? 'text-slate-300 line-through decoration-emerald-500/60' : 'text-white'}">${c.text}</div>
+                <div class="text-[11px] font-mono text-sky-300/90 mt-1">Expected: ${c.expected}</div>
+              </div>
+            </label>
+          `;
+        }).join('');
+
+        return `
+          <div class="bg-panel border ${mComplete ? 'border-emerald-500/40' : 'border-borderSubtle'} rounded-2xl p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+              <div class="flex items-center gap-2.5">
+                <span class="px-2.5 py-0.5 rounded-lg text-[10px] font-mono font-bold ${mComplete ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'}">${m.badge}</span>
+                <h3 class="text-sm sm:text-base font-bold text-white">${m.title}</h3>
+              </div>
+              <span class="text-xs font-mono ${mComplete ? 'text-emerald-400 font-bold' : 'text-slate-400'}">${mPassed}/${m.checks.length} Passed</span>
+            </div>
+            <div class="space-y-2.5">
+              ${checksHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 8. MAIN TAB NAVIGATION & TOAST HELPER
+    // =========================================================================
+    function switchMainTab(tab) {
+      currentMainTab = tab;
+      ['schematic', 'bom', 'firmware', 'milestones'].forEach(t => {
+        const view = document.getElementById(`view-${t}`);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tab) {
+          view.classList.remove('hidden');
+          btn.className = 'main-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition whitespace-nowrap bg-sky-500/15 text-sky-300 border border-sky-400/40';
+        } else {
+          view.classList.add('hidden');
+          btn.className = 'main-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition whitespace-nowrap text-slate-400 hover:text-white hover:bg-card border border-transparent';
+        }
+      });
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastMessage').textContent = msg;
+      banner.classList.remove('hidden');
+      banner.classList.add('flex');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.classList.add('hidden');
+        banner.classList.remove('flex');
+      }, 2600);
+    }
+
+    // Initialize Application
+    window.addEventListener('DOMContentLoaded', () => {
+      renderSchematic();
+      renderInspector();
+      renderBomCards();
+      selectSketch('mac');
+      renderMilestones();
+    });
+  </script>
+</body>
+</html>
